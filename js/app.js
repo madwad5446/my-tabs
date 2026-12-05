@@ -546,5 +546,5 @@
   Store.init();
   renderList();
   showStatus(Store.status());
-  window.__app = { openSong, renderList };
+  window.__app = { openSong, renderList, toast };
 })();

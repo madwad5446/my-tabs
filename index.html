@@ -56,6 +56,20 @@
         <button class="btn alt" id="syncNow">Sync now</button>
         <div class="status" id="syncStatus">Not connected. Songs are saved on this device only.</div>
       </div>
+      <div class="sechead">Send to My Tabs button (PC)</div>
+      <div class="card">
+        <div class="hint">Adds lyrics and chords in one click. Use it in Chrome on your PC, in the same browser where this app is connected.</div>
+        <ol class="hint" style="padding-left:18px;margin:8px 0">
+          <li>Show your bookmarks bar: press <b>Ctrl+Shift+B</b>.</li>
+          <li>Drag this red button onto the bookmarks bar:</li>
+        </ol>
+        <a id="sendBtnLink" class="btn" style="background:var(--red)" href="#" onclick="event.preventDefault();window.__app&&window.__app.toast('Drag this button to your bookmarks bar, don’t click it here.')">Send to My Tabs</a>
+        <ol class="hint" style="padding-left:18px;margin:8px 0" start="3">
+          <li>Open any song on Ultimate Guitar and click <b>Send to My Tabs</b> in the bookmarks bar.</li>
+          <li>Choose <b>Send this song</b>, or <b>Send all songs that have no sheet yet</b> to fill in your whole list (about 2 seconds per song; leave both tabs open until it says Done).</li>
+        </ol>
+        <div class="hint">The first time, Chrome may ask to allow pop-ups from ultimate-guitar.com. Allow them.</div>
+      </div>
       <div class="sechead">Display</div>
       <div class="card">
         <div class="field"><label>Largest sheet text size</label>
@@ -166,6 +180,7 @@
 <script src="js/suggestions.js"></script>
 <script src="js/store.js"></script>
 <script src="js/app.js"></script>
+<script src="js/sendbutton.js"></script>
 <script>
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
