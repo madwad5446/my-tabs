@@ -169,6 +169,7 @@
     $('#songView').classList.remove('hidden');
     history.pushState({ song: id }, '');
     $('#easyBox').classList.add('hidden');
+    setMore(!!ui.more);
     renderSong();
     $('#sheetWrap').scrollTop = 0;
     if (await Store.fetchSheetIfNeeded(id)) renderSong();
@@ -194,7 +195,7 @@
 
     $('#keyVal').textContent = st.playKey ? 'Key ' + st.playKey : 'Key ?';
     $('#keyBox').classList.toggle('transposed', st.transpose !== 0);
-    $('#capoVal').textContent = st.capo ? 'Capo ' + st.capo : 'No capo';
+    $('#capoVal').textContent = st.capo ? 'Capo ' + st.capo : 'Capo 0';
     $('#capoBox').classList.toggle('transposed', st.capo !== (song.capo || 0));
     const tuning = song.tuning && !/^standard/i.test(song.tuning) ? ` · Tuning: <b>${esc(song.tuning)}</b>` : '';
     $('#soundsIn').innerHTML = st.baseKey
@@ -214,7 +215,7 @@
     // Chord diagrams
     const chords = songChords(song).map(c => C.transposeChord(c, st.transpose, flats));
     const dg = $('#diagrams');
-    dg.classList.toggle('hidden', !ui.diagrams || !chords.length);
+    dg.classList.toggle('hidden', !chords.length);
     dg.innerHTML = chords.map(c => C.diagramSVG(c)).join('');
 
     // Sheet
@@ -299,6 +300,12 @@
     }
     renderSong();
   }
+  function setMore(open) {
+    $('#moreBox').classList.toggle('hidden', !open);
+    $('#moreBtn').textContent = open ? 'Chords ▴' : 'Chords ▾';
+    $('#moreBtn').setAttribute('aria-expanded', open);
+  }
+  $('#moreBtn').onclick = () => { ui.more = $('#moreBox').classList.contains('hidden'); Store.setUi({ more: ui.more }); setMore(ui.more); };
   $('#trUp').onclick = () => bump('transpose', 1);
   $('#trDown').onclick = () => bump('transpose', -1);
   $('#capoUp').onclick = () => bump('capo', 1);
@@ -341,12 +348,14 @@
   async function startScroll() {
     scroll.on = true; scroll.last = 0; scroll.acc = 0;
     $('#playBtn').textContent = '❚❚';
+    $('#songView').classList.add('playing');
     scroll.raf = requestAnimationFrame(step);
     try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
   }
   function stopScroll() {
     scroll.on = false; cancelAnimationFrame(scroll.raf);
     $('#playBtn').textContent = '▶';
+    $('#songView').classList.remove('playing');
     try { if (wakeLock) wakeLock.release(); } catch (e) {} wakeLock = null;
   }
   $('#playBtn').onclick = () => scroll.on ? stopScroll() : startScroll();
@@ -471,7 +480,7 @@
     $('#cfgOwner').value = c.owner || ''; $('#cfgRepo').value = c.repo || 'my-tabs-data'; $('#cfgToken').value = c.token || '';
     $('#fontSel').innerHTML = [12, 13, 14, 15, 16, 17, 18, 20, 22, 24].map(n => `<option value="${n}">${n} px${n === 15 ? ' (default)' : ''}</option>`).join('');
     $('#fontSel').value = ui.font || 15;
-    $('#wrapChk').checked = !!ui.wrap; $('#dgChk').checked = ui.diagrams !== false; $('#fitChk').checked = ui.fit !== false;
+    $('#wrapChk').checked = !!ui.wrap; $('#dgChk').checked = !!ui.more; $('#fitChk').checked = ui.fit !== false;
     showStatus(Store.status());
   }
   function showStatus(st) {
@@ -494,7 +503,7 @@
   $('#fontSel').onchange = e => { ui.font = +e.target.value; Store.setUi({ font: ui.font }); };
   $('#wrapChk').onchange = e => { ui.wrap = e.target.checked; Store.setUi({ wrap: ui.wrap }); };
   $('#fitChk').onchange = e => { ui.fit = e.target.checked; Store.setUi({ fit: ui.fit }); };
-  $('#dgChk').onchange = e => { ui.diagrams = e.target.checked; Store.setUi({ diagrams: ui.diagrams }); };
+  $('#dgChk').onchange = e => { ui.more = e.target.checked; Store.setUi({ more: ui.more }); };
   $('#exportBtn').onclick = () => {
     const blob = new Blob([JSON.stringify(Store.exportAll(), null, 1)], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'my-tabs-backup-' + new Date().toISOString().slice(0, 10) + '.json'; a.click();

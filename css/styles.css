@@ -132,3 +132,24 @@ a { color: var(--accent); }
 .swipe { position: relative; overflow: hidden; list-style: none; }
 .swipe .row { position: relative; z-index: 1; transition: transform .18s ease; }
 .swipe-del { position: absolute; right: 0; top: 0; bottom: 0; width: 96px; border: 0; background: var(--red); color: #fff; font-weight: 700; font-size: 15px; }
+
+/* Compact song header: more room for lyrics */
+.songhead { padding: 2px 10px 6px; }
+.songhead .iconbtn { padding: 6px 8px; font-size: 14px; }
+.song-title { font-size: 22px; margin: 0 2px; line-height: 1.15; }
+.song-artist { font-size: 16px; margin: 0 2px 6px; }
+.keyrow { gap: 6px; flex-wrap: nowrap; }
+.keybox { border-width: 1.5px; border-radius: 8px; }
+.keybox button { width: 32px; height: 32px; font-size: 18px; }
+.keybox .kv { min-width: 0; padding: 0 8px; font-size: 15px; white-space: nowrap; }
+#moreBtn { margin-left: auto; white-space: nowrap; }
+.trbanner { margin-top: 5px; padding: 4px 8px; font-size: 13px; }
+#moreBox { padding-top: 6px; }
+#moreBox .capoinfo { font-size: 13px; }
+.diagrams { padding-top: 4px; }
+#sheetWrap { padding-top: 8px; }
+#fontNote:empty { display: none; }
+/* While autoscrolling, shrink the header to just the title */
+#songView.playing .keyrow, #songView.playing #moreBox, #songView.playing .song-artist, #songView.playing .navrow { display: none; }
+#songView.playing .song-title { font-size: 17px; }
+#songView.playing .trbanner { margin-top: 2px; }

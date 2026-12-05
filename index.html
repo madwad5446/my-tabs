@@ -62,7 +62,7 @@
           <select id="fontSel"></select></div>
         <div class="field"><label><input type="checkbox" id="fitChk" style="width:auto"> Shrink text to fit the screen width (recommended)</label></div>
         <div class="field"><label><input type="checkbox" id="wrapChk" style="width:auto"> Wrap long lines (turn off to keep chords lined up exactly)</label></div>
-        <div class="field"><label><input type="checkbox" id="dgChk" style="width:auto"> Show chord diagrams on each song</label></div>
+        <div class="field"><label><input type="checkbox" id="dgChk" style="width:auto"> Keep the Chords panel (diagrams, easier shapes) open on every song</label></div>
       </div>
       <div class="sechead">Backup</div>
       <div class="card">
@@ -103,15 +103,18 @@
       </div>
       <div class="keybox" id="capoBox">
         <button id="capoDown" aria-label="Capo down">−</button>
-        <div class="kv" id="capoVal" style="min-width:70px"></div>
+        <div class="kv" id="capoVal"></div>
         <button id="capoUp" aria-label="Capo up">+</button>
       </div>
-      <button class="smallbtn" id="easyBtn">Easier shapes</button>
+      <button class="smallbtn" id="moreBtn" aria-expanded="false">Chords ▾</button>
     </div>
-    <div class="capoinfo" id="soundsIn" style="margin-top:6px"></div>
     <div class="trbanner hidden" id="trBanner"><span id="trText"></span><button id="trReset">Reset</button></div>
-    <div id="easyBox" class="hidden"></div>
-    <div class="diagrams" id="diagrams"></div>
+    <div id="moreBox" class="hidden">
+      <div class="capoinfo" id="soundsIn"></div>
+      <div class="diagrams" id="diagrams"></div>
+      <button class="smallbtn" id="easyBtn" style="margin-top:4px">Easier shapes</button>
+      <div id="easyBox" class="hidden"></div>
+    </div>
   </div>
   <div id="sheetWrap"><div id="fontNote" class="hint" style="text-align:right;min-height:0"></div><div id="sheet" class="sheet"></div></div>
   <div class="dock">
