@@ -1,0 +1,482 @@
+// app.js: screens, song view, autoscroll, transpose, add/edit/remove.
+(function () {
+  const $ = s => document.querySelector(s);
+  const $$ = s => [...document.querySelectorAll(s)];
+  const C = window.Chords;
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+  const sortName = s => norm(s).replace(/^the /, '');
+
+  let ui = Store.ui();
+  let currentId = null;
+
+  // ---------- helpers ----------
+  function toast(msg, action, ms = 5000) {
+    const t = $('#toast');
+    t.innerHTML = esc(msg) + (action ? ` <button class="smallbtn" style="margin-left:10px;background:#fff;color:#111">${esc(action.label)}</button>` : '');
+    t.classList.remove('hidden');
+    if (action) t.querySelector('button').onclick = () => { action.fn(); t.classList.add('hidden'); };
+    clearTimeout(toast.tm);
+    toast.tm = setTimeout(() => t.classList.add('hidden'), ms);
+  }
+
+  function songChords(song) {
+    const sheet = Store.getSheet(song.id);
+    const fromSheet = sheet ? C.chordsInSheet(sheet) : [];
+    return fromSheet.length ? fromSheet : (song.chords || []);
+  }
+
+  // The key of the chord shapes as written (before capo and before any transposing).
+  function shapeKey(song) {
+    if (song.key) return song.key;
+    const chords = songChords(song);
+    const g = C.guessKey(chords);
+    if (!g) return song.ugKey || '';
+    return g;
+  }
+
+  function isCrowd(song) {
+    if (song.crowd === 'yes') return true;
+    if (song.crowd === 'no') return false;
+    return (song.pop || 0) >= (window.CROWD_THRESHOLD || 2000);
+  }
+
+  function songState(song) {
+    const p = Store.prefs(song.id);
+    const transpose = p.transpose || 0;
+    const capo = p.capo != null ? p.capo : (song.capo || 0);
+    const baseKey = shapeKey(song);
+    const playKey = baseKey ? C.transposeKey(baseKey, transpose) : '';
+    const soundKey = baseKey ? C.transposeKey(baseKey, transpose + capo) : '';
+    const changed = transpose !== 0 || capo !== (song.capo || 0);
+    return { transpose, capo, baseKey, playKey, soundKey, changed, speed: p.speed || 10 };
+  }
+
+  // ---------- navigation ----------
+  function showTab(id) {
+    $$('#app > .view').forEach(v => v.classList.toggle('hidden', v.id !== id));
+    $$('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.v === id));
+    if (id === 'suggestView') renderSuggestions();
+    if (id === 'settingsView') renderSettings();
+  }
+  $$('#tabbar button').forEach(b => b.onclick = () => showTab(b.dataset.v));
+
+  let ignorePop = 0;
+  function goBack() { ignorePop++; history.back(); }
+  window.addEventListener('popstate', () => {
+    if (ignorePop) { ignorePop--; return; }
+    if (!$('#editView').classList.contains('hidden')) { closeEdit(true); return; }
+    if (!$('#songView').classList.contains('hidden')) { closeSong(true); }
+  });
+
+  // ---------- song list ----------
+  function renderList() {
+    const q = norm($('#search').value);
+    const sort = ui.sort || 'title';
+    $$('#sortSeg button').forEach(b => b.classList.toggle('on', b.dataset.sort === sort));
+    $('#crowdNote').classList.toggle('hidden', sort !== 'crowd');
+    let songs = Store.songs();
+    $('#count').textContent = songs.length + ' songs';
+    if (q) songs = songs.filter(s => norm(s.title + ' ' + s.artist).includes(q) || norm(s.artist + ' ' + s.title).includes(q));
+    if (sort === 'title') songs.sort((a, b) => sortName(a.title).localeCompare(sortName(b.title)) || sortName(a.artist).localeCompare(sortName(b.artist)));
+    else if (sort === 'artist') songs.sort((a, b) => sortName(a.artist).localeCompare(sortName(b.artist)) || sortName(a.title).localeCompare(sortName(b.title)));
+    else songs.sort((a, b) => {
+      const rank = s => s.crowd === 'yes' ? 0 : s.crowd === 'no' ? 2 : 1;
+      return rank(a) - rank(b) || (b.pop || 0) - (a.pop || 0) || sortName(a.title).localeCompare(sortName(b.title));
+    });
+
+    const ul = $('#songList');
+    if (!songs.length) { ul.innerHTML = `<div class="empty">${q ? 'No songs match “' + esc($('#search').value) + '”.' : 'No songs yet. Tap + to add one.'}</div>`; return; }
+    let html = '', last = '';
+    songs.forEach((s, i) => {
+      if (sort !== 'crowd') {
+        const letterSrc = sort === 'artist' ? sortName(s.artist) : sortName(s.title);
+        let L = (letterSrc[0] || '#').toUpperCase();
+        if (!/[A-Z]/.test(L)) L = '#';
+        if (L !== last) { html += `<li class="letter">${L}</li>`; last = L; }
+      }
+      const st = songState(s);
+      const hasSheet = !!s.sheetU || !!Store.getSheet(s.id);
+      html += `<li class="swipe" data-id="${esc(s.id)}"><button class="swipe-del" data-del="${esc(s.id)}">Remove</button><div class="row">
+        ${sort === 'crowd' ? `<span class="rank">${i + 1}</span>` : ''}
+        <div class="main"><div class="t">${esc(s.title)}</div><div class="a">${esc(s.artist)}</div></div>
+        <div class="meta">
+          ${st.playKey ? `<span class="pill ${st.changed ? 'tr' : 'key'}">${esc(st.playKey)}${st.changed ? ' ↕' : ''}</span>` : ''}
+          ${st.capo ? `<span class="pill">Capo ${st.capo}</span>` : ''}
+          ${sort === 'crowd' && isCrowd(s) ? '<span class="pill crowd">Crowd pleaser</span>' : ''}
+          ${hasSheet ? '' : '<span class="pill nosheet">no sheet</span>'}
+        </div></div></li>`;
+    });
+    ul.innerHTML = html;
+    attachSwipes();
+  }
+
+  // Swipe a row left to reveal Remove. Tap a row to open it.
+  function attachSwipes() {
+    $$('#songList .swipe').forEach(li => {
+      const row = li.querySelector('.row');
+      let x0 = 0, y0 = 0, dx = 0, dragging = false, horizontal = null;
+      row.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; dragging = true; horizontal = null; row.style.transition = 'none'; }, { passive: true });
+      row.addEventListener('touchmove', e => {
+        if (!dragging) return;
+        const mx = e.touches[0].clientX - x0, my = e.touches[0].clientY - y0;
+        if (horizontal === null && (Math.abs(mx) > 8 || Math.abs(my) > 8)) horizontal = Math.abs(mx) > Math.abs(my);
+        if (!horizontal) return;
+        const open = li.classList.contains('open') ? -96 : 0;
+        dx = Math.min(0, Math.max(-120, open + mx));
+        row.style.transform = `translateX(${dx}px)`;
+      }, { passive: true });
+      row.addEventListener('touchend', () => {
+        if (!dragging) return;
+        dragging = false; row.style.transition = '';
+        if (horizontal) {
+          const open = dx < -48;
+          $$('#songList .swipe.open').forEach(o => { if (o !== li) { o.classList.remove('open'); o.querySelector('.row').style.transform = ''; } });
+          li.classList.toggle('open', open);
+          row.style.transform = open ? 'translateX(-96px)' : '';
+        }
+      });
+      row.addEventListener('click', () => {
+        if (li.classList.contains('open')) { li.classList.remove('open'); row.style.transform = ''; return; }
+        openSong(li.dataset.id);
+      });
+      // Right-click (desktop) also offers remove
+      row.addEventListener('contextmenu', e => { e.preventDefault(); li.classList.add('open'); row.style.transform = 'translateX(-96px)'; });
+    });
+    $$('#songList .swipe-del').forEach(b => b.onclick = e => { e.stopPropagation(); removeSong(b.dataset.del); });
+  }
+
+  function removeSong(id) {
+    const s = Store.removeSong(id);
+    if (!s) return;
+    if (currentId === id) closeSong();
+    renderList();
+    toast(`Removed “${s.title}”`, { label: 'Undo', fn: () => { Store.restoreSong(s); renderList(); } }, 6000);
+  }
+
+  $('#search').addEventListener('input', renderList);
+  $$('#sortSeg button').forEach(b => b.onclick = () => { ui.sort = b.dataset.sort; Store.setUi({ sort: ui.sort }); renderList(); $('#listView').scrollTop = 0; });
+  $('#addBtn').onclick = () => openEdit(null);
+
+  // ---------- song view ----------
+  let scroll = { on: false, raf: 0, last: 0, acc: 0 };
+  let wakeLock = null;
+
+  async function openSong(id) {
+    const song = Store.song(id);
+    if (!song) return;
+    currentId = id;
+    $('#songView').classList.remove('hidden');
+    history.pushState({ song: id }, '');
+    $('#easyBox').classList.add('hidden');
+    renderSong();
+    $('#sheetWrap').scrollTop = 0;
+    if (await Store.fetchSheetIfNeeded(id)) renderSong();
+  }
+
+  function closeSong(fromPop) {
+    stopScroll();
+    $('#songView').classList.add('hidden');
+    currentId = null;
+    renderList();
+    if (!fromPop && history.state && history.state.song) goBack();
+  }
+
+  function renderSong() {
+    const song = Store.song(currentId);
+    if (!song) return;
+    const st = songState(song);
+    const flats = C.useFlats(st.playKey);
+    $('#sTitle').textContent = song.title;
+    $('#sArtist').textContent = song.artist;
+    $('#ugLink').classList.toggle('hidden', !song.ugUrl);
+    if (song.ugUrl) $('#ugLink').href = song.ugUrl;
+
+    $('#keyVal').textContent = st.playKey ? 'Key ' + st.playKey : 'Key ?';
+    $('#keyBox').classList.toggle('transposed', st.transpose !== 0);
+    $('#capoVal').textContent = st.capo ? 'Capo ' + st.capo : 'No capo';
+    $('#capoBox').classList.toggle('transposed', st.capo !== (song.capo || 0));
+    const tuning = song.tuning && !/^standard/i.test(song.tuning) ? ` · Tuning: <b>${esc(song.tuning)}</b>` : '';
+    $('#soundsIn').innerHTML = st.baseKey
+      ? (st.capo ? `Chord shapes in <b>${esc(st.playKey)}</b> · sounds in <b>${esc(st.soundKey)}</b>` : `Sounds in <b>${esc(st.soundKey)}</b>`) + (song.key ? '' : ' <span class="hint">(key detected from chords)</span>') + tuning
+      : tuning;
+
+    // Transposed indicator
+    const banner = $('#trBanner');
+    if (st.changed) {
+      const parts = [];
+      if (st.transpose) parts.push(`Transposed ${st.transpose > 0 ? '+' : ''}${st.transpose} from original key ${st.baseKey || '?'}`);
+      if (st.capo !== (song.capo || 0)) parts.push(`Capo changed from ${song.capo ? song.capo : 'none'} to ${st.capo || 'none'}`);
+      $('#trText').textContent = '↕ ' + parts.join(' · ');
+      banner.classList.remove('hidden');
+    } else banner.classList.add('hidden');
+
+    // Chord diagrams
+    const chords = songChords(song).map(c => C.transposeChord(c, st.transpose, flats));
+    const dg = $('#diagrams');
+    dg.classList.toggle('hidden', !ui.diagrams || !chords.length);
+    dg.innerHTML = chords.map(c => C.diagramSVG(c)).join('');
+
+    // Sheet
+    const sheet = Store.getSheet(song.id);
+    const el = $('#sheet');
+    el.classList.toggle('wrap', !!ui.wrap);
+    document.documentElement.style.setProperty('--sheet-size', (ui.font || 15) + 'px');
+    if (!sheet) {
+      el.innerHTML = `<div class="nosheet-box"><b>No lyrics or chords added yet.</b>
+        <p>Copy the sheet from Ultimate Guitar and paste it in. It is saved to your private library and shows up on all your devices.</p>
+        <button class="btn" id="addSheetBtn">Paste the sheet</button>
+        ${song.ugUrl ? `<a class="btn alt" href="${esc(song.ugUrl)}" target="_blank" rel="noopener">Open on Ultimate Guitar</a>` : ''}
+        ${song.chords && song.chords.length ? `<p class="hint" style="margin-top:14px">Chords in this song: <span style="color:var(--red);font-weight:700">${esc(chords.join('  '))}</span></p>` : ''}
+      </div>`;
+      $('#addSheetBtn').onclick = () => openEdit(song.id, true);
+    } else {
+      el.innerHTML = renderSheet(sheet, st.transpose, flats);
+    }
+    $('#spdRange').value = st.speed;
+    $('#spdLabel').textContent = 'Speed ' + st.speed;
+  }
+
+  function renderSheet(text, semis, flats) {
+    let tabNote = false;
+    const out = text.replace(/\r/g, '').split('\n').map(line => {
+      const kind = C.classifyLine(line);
+      if (kind === 'blank') return '<div class="ln"> </div>';
+      if (kind === 'section') return `<div class="ln sec">${esc(line.trim())}</div>`;
+      if (kind === 'chords') return `<div class="ln ch">${esc(C.transposeChordLine(line, semis, flats))}</div>`;
+      if (kind === 'tab') { if (semis) tabNote = true; return `<div class="ln tb">${esc(line)}</div>`; }
+      if (kind === 'inline') {
+        const t = C.transposeInline(line, semis, flats);
+        return `<div class="ln">${esc(t).replace(/\[([A-G][^\]\s]{0,10})\]/g, (a, c) => C.isChord(c) ? `<span class="ic">${c}</span>` : a)}</div>`;
+      }
+      return `<div class="ln">${esc(line)}</div>`;
+    }).join('');
+    return (tabNote ? '<div class="hint" style="font-family:var(--sans);margin-bottom:8px">Note: chord names are transposed. Tab lines (fret numbers) are shown as written.</div>' : '') + out;
+  }
+
+  // Transpose and capo
+  function bump(field, delta) {
+    const song = Store.song(currentId);
+    const st = songState(song);
+    if (field === 'transpose') {
+      let t = st.transpose + delta;
+      if (t > 11) t -= 12; if (t < -11) t += 12;
+      Store.setPrefs(currentId, { transpose: t });
+    } else {
+      const c = Math.max(0, Math.min(11, st.capo + delta));
+      Store.setPrefs(currentId, { capo: c });
+    }
+    renderSong();
+  }
+  $('#trUp').onclick = () => bump('transpose', 1);
+  $('#trDown').onclick = () => bump('transpose', -1);
+  $('#capoUp').onclick = () => bump('capo', 1);
+  $('#capoDown').onclick = () => bump('capo', -1);
+  $('#trReset').onclick = () => { Store.setPrefs(currentId, { transpose: 0, capo: null }); renderSong(); toast('Back to the original key'); };
+
+  // Easier shapes: same pitch, friendlier chords, using a capo
+  $('#easyBtn').onclick = () => {
+    const box = $('#easyBox');
+    if (!box.classList.contains('hidden')) { box.classList.add('hidden'); return; }
+    const song = Store.song(currentId);
+    const st = songState(song);
+    const chords = songChords(song);
+    if (!chords.length) { toast('Add the sheet first so the app knows the chords.'); return; }
+    const opts = C.easierShapes(chords, st.transpose, st.capo);
+    box.innerHTML = '<div class="hint" style="margin:8px 0 4px">Same sound as now, easier chords. Tap one to use it:</div>' + opts.map((o, i) =>
+      `<button class="smallbtn" style="display:block;width:100%;text-align:left;margin:4px 0" data-i="${i}"><b>${o.capo ? 'Capo ' + o.capo : 'No capo'}</b>: <span style="color:var(--red);font-weight:700">${esc([...new Set(o.chords)].slice(0, 8).join(' '))}</span></button>`).join('');
+    box.classList.remove('hidden');
+    box.querySelectorAll('button').forEach(b => b.onclick = () => {
+      const o = opts[+b.dataset.i];
+      Store.setPrefs(currentId, { transpose: o.transpose, capo: o.capo });
+      box.classList.add('hidden');
+      renderSong();
+    });
+  };
+
+  // Autoscroll
+  const pxPerSec = s => 3 + (s - 1) * 1.5;
+  function step(ts) {
+    if (!scroll.on) return;
+    const wrap = $('#sheetWrap');
+    const dt = scroll.last ? (ts - scroll.last) / 1000 : 0;
+    scroll.last = ts;
+    const sp = songState(Store.song(currentId)).speed;
+    scroll.acc += pxPerSec(sp) * dt;
+    if (scroll.acc >= 1) { const whole = Math.floor(scroll.acc); wrap.scrollTop += whole; scroll.acc -= whole; }
+    if (wrap.scrollTop + wrap.clientHeight >= wrap.scrollHeight - 2) { stopScroll(); return; }
+    scroll.raf = requestAnimationFrame(step);
+  }
+  async function startScroll() {
+    scroll.on = true; scroll.last = 0; scroll.acc = 0;
+    $('#playBtn').textContent = '❚❚';
+    scroll.raf = requestAnimationFrame(step);
+    try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+  }
+  function stopScroll() {
+    scroll.on = false; cancelAnimationFrame(scroll.raf);
+    $('#playBtn').textContent = '▶';
+    try { if (wakeLock) wakeLock.release(); } catch (e) {} wakeLock = null;
+  }
+  $('#playBtn').onclick = () => scroll.on ? stopScroll() : startScroll();
+  $('#sheetWrap').addEventListener('click', e => { if (e.target.closest('button,a')) return; scroll.on ? stopScroll() : startScroll(); });
+  function setSpeed(v) {
+    v = Math.max(1, Math.min(40, v));
+    Store.setPrefs(currentId, { speed: v });
+    $('#spdRange').value = v; $('#spdLabel').textContent = 'Speed ' + v;
+  }
+  $('#spdRange').oninput = e => setSpeed(+e.target.value);
+  $('#slowBtn').onclick = () => setSpeed(songState(Store.song(currentId)).speed - 1);
+  $('#fastBtn').onclick = () => setSpeed(songState(Store.song(currentId)).speed + 1);
+  $('#fontUp').onclick = () => { ui.font = Math.min(28, (ui.font || 15) + 1); Store.setUi({ font: ui.font }); renderSong(); };
+  $('#fontDown').onclick = () => { ui.font = Math.max(10, (ui.font || 15) - 1); Store.setUi({ font: ui.font }); renderSong(); };
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState === 'visible' && scroll.on && 'wakeLock' in navigator) { try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} }
+  });
+
+  $('#backBtn').onclick = () => closeSong();
+  $('#editBtn').onclick = () => openEdit(currentId);
+  $('#removeBtn').onclick = () => removeSong(currentId);
+
+  // ---------- add / edit ----------
+  let editingId = null;
+  function openEdit(id, focusSheet) {
+    stopScroll();
+    editingId = id;
+    const s = id ? Store.song(id) : { title: '', artist: '', key: '', capo: 0, tuning: 'Standard (E A D G B E)', crowd: '', ugUrl: '' };
+    $('#editHeading').textContent = id ? 'Edit song' : 'Add a song';
+    $('#fTitle').value = s.title; $('#fArtist').value = s.artist;
+    $('#fKey').value = s.key || '';
+    $('#fKey').placeholder = id ? ('Detected: ' + (shapeKey(s) || '?')) : 'e.g. G or Am';
+    $('#fCapo').innerHTML = Array.from({ length: 12 }, (_, i) => `<option value="${i}">${i ? 'Capo ' + i : 'No capo'}</option>`).join('');
+    $('#fCapo').value = s.capo || 0;
+    $('#fTuning').value = s.tuning || '';
+    $('#fCrowd').value = s.crowd || '';
+    $('#fUrl').value = s.ugUrl || '';
+    $('#fSheet').value = id ? Store.getSheet(id) : '';
+    $('#openUgFromEdit').classList.toggle('hidden', !s.ugUrl);
+    if (s.ugUrl) $('#openUgFromEdit').href = s.ugUrl;
+    $('#editRemove').classList.toggle('hidden', !id);
+    $('#editView').classList.remove('hidden');
+    history.pushState({ edit: true }, '');
+    if (focusSheet) setTimeout(() => $('#fSheet').focus(), 50);
+  }
+  function closeEdit(fromPop) {
+    $('#editView').classList.add('hidden');
+    if (!fromPop && history.state && history.state.edit) goBack();
+  }
+  function cleanPasted(t) {
+    return t.replace(/\r/g, '')
+      .replace(/\[ch\]([^\[]*)\[\/ch\]/g, '$1')
+      .replace(/\[\/?tab\]/g, '')
+      .replace(/ /g, ' ')
+      .replace(/\t/g, '    ')
+      .replace(/\n{3,}/g, '\n\n')
+      .trimEnd();
+  }
+  $('#pasteBtn').onclick = async () => {
+    try { const t = await navigator.clipboard.readText(); if (t) { $('#fSheet').value = cleanPasted(t); toast('Pasted'); } else toast('The clipboard is empty.'); }
+    catch (e) { toast('Long-press the box below and choose Paste.'); $('#fSheet').focus(); }
+  };
+  $('#fSheet').addEventListener('paste', () => setTimeout(() => { $('#fSheet').value = cleanPasted($('#fSheet').value); }, 0));
+  $('#fUrl').addEventListener('input', () => { const u = $('#fUrl').value.trim(); $('#openUgFromEdit').classList.toggle('hidden', !u); $('#openUgFromEdit').href = u; });
+  $('#editCancel').onclick = () => closeEdit();
+  $('#editRemove').onclick = () => { const id = editingId; closeEdit(); removeSong(id); };
+  $('#editSave').onclick = () => {
+    const title = $('#fTitle').value.trim(), artist = $('#fArtist').value.trim();
+    if (!title) { toast('Add a song title first.'); return; }
+    const base = editingId ? { ...Store.song(editingId) } : { id: 'my' + Date.now().toString(36), source: 'custom', type: 'Chords', pop: 0, chords: [], sheetU: 0 };
+    const keyIn = $('#fKey').value.trim();
+    const keyNorm = keyIn ? keyIn[0].toUpperCase() + keyIn.slice(1).replace(/min(or)?$/i, 'm').replace(/maj(or)?$/i, '') : '';
+    Object.assign(base, {
+      title, artist: artist || 'Unknown artist', key: keyNorm, capo: +$('#fCapo').value,
+      tuning: $('#fTuning').value.trim() || 'Standard (E A D G B E)', crowd: $('#fCrowd').value, ugUrl: $('#fUrl').value.trim(),
+    });
+    const sheet = cleanPasted($('#fSheet').value);
+    const found = C.chordsInSheet(sheet);
+    if (found.length) base.chords = found;
+    const oldSheet = editingId ? Store.getSheet(editingId) : '';
+    Store.saveSong(base);
+    if (sheet !== oldSheet) Store.saveSheet(base.id, sheet);
+    const wasNew = !editingId;
+    closeEdit();
+    if (wasNew) { setTimeout(() => openSong(base.id), 60); }
+    else { renderSong(); }
+    renderList();
+    toast('Saved');
+  };
+
+  // ---------- suggestions ----------
+  let sugFilter = 'all';
+  $$('#sugSeg button').forEach(b => b.onclick = () => { sugFilter = b.dataset.f; $$('#sugSeg button').forEach(x => x.classList.toggle('on', x === b)); renderSuggestions(); });
+  function renderSuggestions() {
+    const have = new Set(Store.songs().map(s => norm(s.artist) + '|' + norm(s.title)));
+    let list = (window.SUGGESTIONS || []).filter(s => !have.has(norm(s.artist) + '|' + norm(s.title)));
+    if (sugFilter === 'group') list = list.filter(s => s.group).sort((a, b) => b.pop - a.pop);
+    else if (sugFilter === 'easiest') {
+      const score = s => s.chords.reduce((a, c) => a + C.chordDifficulty(c), 0) + new Set(s.chords).size * 0.3;
+      list = [...list].sort((a, b) => score(a) - score(b));
+    }
+    $('#sugList').innerHTML = list.map((s, i) => `<div class="card">
+      <h3>${esc(s.title)}</h3><div class="by">${esc(s.artist)}${s.group ? ' <span class="pill crowd">Great for groups</span>' : ''}</div>
+      <div class="chordlist">${esc(s.chords.join('  '))}</div>
+      <div class="hint">${s.capo ? 'Capo ' + s.capo : 'No capo'} · ${s.chords.length} chords</div>
+      <div class="why">${esc(s.why)}</div>
+      <div class="acts"><a class="btn alt" href="${esc(s.ugUrl)}" target="_blank" rel="noopener">Open on Ultimate Guitar</a><button class="btn" data-add="${i}">Add to My Songs</button></div>
+    </div>`).join('') || '<div class="empty">You have added every suggestion. Nice work.</div>';
+    $$('#sugList [data-add]').forEach(b => b.onclick = () => {
+      const s = list[+b.dataset.add];
+      const m = /-(\d+)$/.exec(s.ugUrl);
+      const song = { id: m ? 'ug' + m[1] : 'my' + Date.now().toString(36), title: s.title, artist: s.artist, type: 'Chords', ugUrl: s.ugUrl, key: '', ugKey: '', capo: s.capo, tuning: 'Standard (E A D G B E)', chords: s.chords, pop: s.pop, source: 'ug', crowd: s.group ? 'yes' : '', sheetU: 0 };
+      Store.saveSong(song);
+      renderSuggestions(); renderList();
+      toast(`Added “${s.title}”`, { label: 'Open', fn: () => { showTab('listView'); openSong(song.id); } });
+    });
+  }
+
+  // ---------- settings ----------
+  function renderSettings() {
+    const c = Store.config();
+    $('#cfgOwner').value = c.owner || ''; $('#cfgRepo').value = c.repo || ''; $('#cfgToken').value = c.token || '';
+    $('#fontSel').innerHTML = [12, 13, 14, 15, 16, 17, 18, 20, 22, 24].map(n => `<option value="${n}">${n} px${n === 15 ? ' (default)' : ''}</option>`).join('');
+    $('#fontSel').value = ui.font || 15;
+    $('#wrapChk').checked = !!ui.wrap; $('#dgChk').checked = ui.diagrams !== false;
+    showStatus(Store.status());
+  }
+  function showStatus(st) {
+    $('#syncStatus').textContent = st.msg;
+    const dot = $('#syncDot');
+    dot.className = 'syncdot ' + ({ ok: 'ok', busy: 'busy', err: 'err' }[st.state] || '');
+    dot.title = st.msg;
+  }
+  Store.onChange(st => { showStatus(st); if (st.state === 'ok') { renderList(); if (currentId && Store.song(currentId)) renderSong(); } });
+  $('#cfgSave').onclick = async () => {
+    Store.setConfig({ owner: $('#cfgOwner').value.trim(), repo: $('#cfgRepo').value.trim(), token: $('#cfgToken').value.trim() });
+    await Store.sync();
+  };
+  $('#syncNow').onclick = () => Store.sync();
+  $('#fontSel').onchange = e => { ui.font = +e.target.value; Store.setUi({ font: ui.font }); };
+  $('#wrapChk').onchange = e => { ui.wrap = e.target.checked; Store.setUi({ wrap: ui.wrap }); };
+  $('#dgChk').onchange = e => { ui.diagrams = e.target.checked; Store.setUi({ diagrams: ui.diagrams }); };
+  $('#exportBtn').onclick = () => {
+    const blob = new Blob([JSON.stringify(Store.exportAll(), null, 1)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'my-tabs-backup-' + new Date().toISOString().slice(0, 10) + '.json'; a.click();
+  };
+  $('#importFile').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try { Store.importAll(JSON.parse(await f.text())); renderList(); toast('Backup restored'); } catch (err) { toast(err.message); }
+    e.target.value = '';
+  };
+  $('#restoreRemoved').onclick = () => {
+    const removed = Store.songs ? Store.removedSeedSongs() : [];
+    const box = $('#removedList');
+    box.innerHTML = removed.length ? removed.map((s, i) => `<div class="row" style="padding:8px 0"><div class="main"><div class="t">${esc(s.title)}</div><div class="a">${esc(s.artist)}</div></div><button class="smallbtn" data-r="${i}">Restore</button></div>`).join('') : '<div class="hint" style="margin-top:8px">No removed songs from your Ultimate Guitar list.</div>';
+    box.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { Store.restoreSong(removed[+b.dataset.r]); renderList(); $('#restoreRemoved').click(); toast('Restored'); });
+  };
+
+  // ---------- start ----------
+  Store.init();
+  renderList();
+  showStatus(Store.status());
+  window.__app = { openSong, renderList };
+})();

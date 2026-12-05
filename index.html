@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111111">
+  <title>My Tabs</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div id="app">
+  <!-- Songs -->
+  <section id="listView" class="view">
+    <div class="topbar">
+      <h1>My Tabs <span class="sub" id="count"></span><span class="syncdot" id="syncDot" title="Sync status"></span></h1>
+      <input id="search" class="search" type="search" placeholder="Search title or artist" autocomplete="off">
+      <div class="seg" id="sortSeg">
+        <button data-sort="title">Title A–Z</button>
+        <button data-sort="artist">Artist A–Z</button>
+        <button data-sort="crowd">Crowd favorites</button>
+      </div>
+    </div>
+    <div id="crowdNote" class="hint hidden" style="padding:8px 16px">Most recognizable songs first, ranked by how many guitar players use them on Ultimate Guitar. Songs you mark "Good for groups" always come first.</div>
+    <ul class="list" id="songList"></ul>
+    <button class="fab" id="addBtn" aria-label="Add a song">+</button>
+  </section>
+
+  <!-- Suggestions -->
+  <section id="suggestView" class="view hidden">
+    <div class="topbar">
+      <h1>Songs to Learn</h1>
+      <div class="hint">Picked from the styles and artists in your saved tabs. Open chords, a few barre chords, capo friendly.</div>
+      <div class="seg" id="sugSeg">
+        <button data-f="all" class="on">All</button>
+        <button data-f="group">Great for groups</button>
+        <button data-f="easiest">Easiest first</button>
+      </div>
+    </div>
+    <div class="cards" id="sugList"></div>
+  </section>
+
+  <!-- Settings -->
+  <section id="settingsView" class="view hidden">
+    <div class="topbar"><h1>Settings</h1></div>
+    <div class="cards">
+      <div class="sechead">Sync with GitHub</div>
+      <div class="card">
+        <div class="hint">Your songs and pasted sheets are saved in a <b>private</b> GitHub repository so your PC and phone stay in step. Enter the same details on each device.</div>
+        <div class="field" style="margin-top:10px"><label>GitHub username</label><input id="cfgOwner" autocapitalize="off" autocomplete="off"></div>
+        <div class="field"><label>Private data repository name</label><input id="cfgRepo" placeholder="my-tabs-data" autocapitalize="off" autocomplete="off"></div>
+        <div class="field"><label>Access token (fine-grained, Contents: read and write, this repo only)</label><input id="cfgToken" type="password" autocomplete="off"></div>
+        <button class="btn" id="cfgSave">Save and connect</button>
+        <button class="btn alt" id="syncNow">Sync now</button>
+        <div class="status" id="syncStatus">Not connected. Songs are saved on this device only.</div>
+      </div>
+      <div class="sechead">Display</div>
+      <div class="card">
+        <div class="field"><label>Sheet text size</label>
+          <select id="fontSel"></select></div>
+        <div class="field"><label><input type="checkbox" id="wrapChk" style="width:auto"> Wrap long lines (turn off to keep chords lined up exactly)</label></div>
+        <div class="field"><label><input type="checkbox" id="dgChk" style="width:auto"> Show chord diagrams on each song</label></div>
+      </div>
+      <div class="sechead">Backup</div>
+      <div class="card">
+        <button class="btn alt" id="exportBtn">Download backup</button>
+        <label class="btn alt">Restore backup<input type="file" id="importFile" accept="application/json" class="hidden"></label>
+        <div class="hint" style="margin-top:6px">Removed songs can be restored from here too.</div>
+        <button class="btn alt" id="restoreRemoved">Show removed songs</button>
+        <div id="removedList"></div>
+      </div>
+    </div>
+  </section>
+
+  <nav class="tabbar" id="tabbar">
+    <button data-v="listView" class="on"><span class="ic">♫</span>Songs</button>
+    <button data-v="suggestView"><span class="ic">★</span>Learn</button>
+    <button data-v="settingsView"><span class="ic">⚙</span>Settings</button>
+  </nav>
+</div>
+
+<!-- Song view -->
+<section id="songView" class="hidden">
+  <div class="songhead">
+    <div class="navrow">
+      <button class="iconbtn" id="backBtn">‹ Songs</button>
+      <div>
+        <a class="iconbtn" id="ugLink" target="_blank" rel="noopener">Ultimate Guitar</a>
+        <button class="iconbtn" id="editBtn">Edit</button>
+        <button class="iconbtn" id="removeBtn" style="color:var(--red)">Remove</button>
+      </div>
+    </div>
+    <div class="song-title" id="sTitle"></div>
+    <div class="song-artist" id="sArtist"></div>
+    <div class="keyrow">
+      <div class="keybox" id="keyBox">
+        <button id="trDown" aria-label="Transpose down">−</button>
+        <div class="kv" id="keyVal"></div>
+        <button id="trUp" aria-label="Transpose up">+</button>
+      </div>
+      <div class="keybox" id="capoBox">
+        <button id="capoDown" aria-label="Capo down">−</button>
+        <div class="kv" id="capoVal" style="min-width:70px"></div>
+        <button id="capoUp" aria-label="Capo up">+</button>
+      </div>
+      <button class="smallbtn" id="easyBtn">Easier shapes</button>
+    </div>
+    <div class="capoinfo" id="soundsIn" style="margin-top:6px"></div>
+    <div class="trbanner hidden" id="trBanner"><span id="trText"></span><button id="trReset">Reset</button></div>
+    <div id="easyBox" class="hidden"></div>
+    <div class="diagrams" id="diagrams"></div>
+  </div>
+  <div id="sheetWrap"><div id="sheet" class="sheet"></div></div>
+  <div class="dock">
+    <button class="play" id="playBtn" aria-label="Start autoscroll">▶</button>
+    <button id="slowBtn" aria-label="Slower">−</button>
+    <div class="spd"><label id="spdLabel">Speed</label><input type="range" id="spdRange" min="1" max="40" step="1"></div>
+    <button id="fastBtn" aria-label="Faster">+</button>
+    <button class="font" id="fontDown" aria-label="Smaller text">A−</button>
+    <button class="font" id="fontUp" aria-label="Bigger text">A+</button>
+  </div>
+</section>
+
+<!-- Add / edit -->
+<section id="editView" class="hidden">
+  <div class="songhead"><div class="navrow">
+    <button class="iconbtn" id="editCancel">Cancel</button>
+    <b id="editHeading">Edit song</b>
+    <button class="iconbtn" id="editSave" style="font-weight:700">Save</button>
+  </div></div>
+  <div class="body">
+    <div class="field"><label>Song title</label><input id="fTitle"></div>
+    <div class="field"><label>Artist</label><input id="fArtist"></div>
+    <div class="two">
+      <div class="field"><label>Key (blank = detect from chords)</label><input id="fKey" placeholder="e.g. G or Am" autocapitalize="characters"></div>
+      <div class="field"><label>Capo</label><select id="fCapo"></select></div>
+    </div>
+    <div class="two">
+      <div class="field"><label>Tuning</label><input id="fTuning"></div>
+      <div class="field"><label>Good for groups?</label>
+        <select id="fCrowd"><option value="">Auto</option><option value="yes">Yes, crowd pleaser</option><option value="no">No, just for me</option></select></div>
+    </div>
+    <div class="field"><label>Ultimate Guitar link (optional)</label><input id="fUrl" inputmode="url" autocapitalize="off"></div>
+    <div class="field">
+      <label>Lyrics, chords and tab</label>
+      <div class="hint" style="margin-bottom:6px">Open the song on Ultimate Guitar, select the whole sheet, copy it, and paste it here. Chords and tab show in red, lyrics in black.</div>
+      <button class="btn alt" id="pasteBtn" type="button">Paste from clipboard</button>
+      <a class="btn alt" id="openUgFromEdit" target="_blank" rel="noopener">Open on Ultimate Guitar</a>
+      <textarea id="fSheet" spellcheck="false" placeholder="[Verse 1]&#10;G          C        G&#10;Your lyrics here..."></textarea>
+    </div>
+    <button class="btn danger hidden" id="editRemove" type="button">Remove this song from the app</button>
+  </div>
+</section>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="js/chords.js"></script>
+<script src="js/seed.js"></script>
+<script src="js/popularity.js"></script>
+<script src="js/suggestions.js"></script>
+<script src="js/store.js"></script>
+<script src="js/app.js"></script>
+<script>
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
