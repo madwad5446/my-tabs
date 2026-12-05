@@ -449,21 +449,31 @@
   // ---------- suggestions ----------
   let sugFilter = 'all';
   $$('#sugSeg button').forEach(b => b.onclick = () => { sugFilter = b.dataset.f; $$('#sugSeg button').forEach(x => x.classList.toggle('on', x === b)); renderSuggestions(); });
+  const SUG_SHOWN = 12; // how many suggestions are on screen at once
+  const sugKey = s => norm(s.artist) + '|' + norm(s.title);
   function renderSuggestions() {
     const have = new Set(Store.songs().map(s => norm(s.artist) + '|' + norm(s.title)));
-    let list = (window.SUGGESTIONS || []).filter(s => !have.has(norm(s.artist) + '|' + norm(s.title)));
-    if (sugFilter === 'group') list = list.filter(s => s.group).sort((a, b) => b.pop - a.pop);
+    const all = (window.SUGGESTIONS || []).filter(s => !have.has(sugKey(s)));
+    let pool = all.filter(s => !Store.dismissed(sugKey(s)));
+    if (sugFilter === 'group') pool = pool.filter(s => s.group).sort((a, b) => b.pop - a.pop);
     else if (sugFilter === 'easiest') {
       const score = s => s.chords.reduce((a, c) => a + C.chordDifficulty(c), 0) + new Set(s.chords).size * 0.3;
-      list = [...list].sort((a, b) => score(a) - score(b));
+      pool = [...pool].sort((a, b) => score(a) - score(b));
+    } else {
+      // best-known songs first, with group singalongs given a boost
+      pool = [...pool].sort((a, b) => (b.pop + (b.group ? 3000 : 0)) - (a.pop + (a.group ? 3000 : 0)));
     }
-    $('#sugList').innerHTML = list.map((s, i) => `<div class="card">
+    const list = pool.slice(0, SUG_SHOWN);
+    const hiddenCount = all.length - all.filter(s => !Store.dismissed(sugKey(s))).length;
+    $('#sugList').innerHTML = list.map((s, i) => `<div class="card sug" data-i="${i}">
+      <button class="sug-x" data-x="${i}" aria-label="Not for me">✕</button>
       <h3>${esc(s.title)}</h3><div class="by">${esc(s.artist)}${s.group ? ' <span class="pill crowd">Great for groups</span>' : ''}</div>
       <div class="chordlist">${esc(s.chords.join('  '))}</div>
       <div class="hint">${s.capo ? 'Capo ' + s.capo : 'No capo'} · ${s.chords.length} chords</div>
       <div class="why">${esc(s.why)}</div>
-      <div class="acts"><a class="btn alt" href="${esc(s.ugUrl)}" target="_blank" rel="noopener">Open on Ultimate Guitar</a><button class="btn" data-add="${i}">Add to My Songs</button></div>
-    </div>`).join('') || '<div class="empty">You have added every suggestion. Nice work.</div>';
+      <div class="acts"><a class="btn alt" href="${esc(s.ugUrl)}" target="_blank" rel="noopener">Open on Ultimate Guitar</a><button class="btn" data-add="${i}">Add to My Songs</button><button class="btn alt" data-x="${i}">Not for me</button></div>
+    </div>`).join('') + (list.length ? '' : '<div class="empty">No more suggestions in this list. Try another filter, or bring back ones you passed on.</div>')
+      + `<div class="hint" style="text-align:center;margin:14px 0">${pool.length > SUG_SHOWN ? (pool.length - SUG_SHOWN) + ' more waiting. Pass on one and the next appears.' : ''}${hiddenCount ? ` <button class="smallbtn" id="sugRestore">Bring back ${hiddenCount} passed</button>` : ''}</div>`;
     $$('#sugList [data-add]').forEach(b => b.onclick = () => {
       const s = list[+b.dataset.add];
       const m = /-(\d+)$/.exec(s.ugUrl);
@@ -472,6 +482,18 @@
       renderSuggestions(); renderList();
       toast(`Added “${s.title}”`, { label: 'Open', fn: () => { showTab('listView'); openSong(song.id); } });
     });
+    $$('#sugList [data-x]').forEach(b => b.onclick = () => {
+      const s = list[+b.dataset.x];
+      const card = b.closest('.card');
+      card.classList.add('leaving');
+      setTimeout(() => {
+        Store.dismiss(sugKey(s));
+        renderSuggestions();
+        toast(`Passed on “${s.title}”`, { label: 'Undo', fn: () => { Store.undismiss(sugKey(s)); renderSuggestions(); } });
+      }, 180);
+    });
+    const r = $('#sugRestore');
+    if (r) r.onclick = () => { Store.dismissedKeys().forEach(k => Store.undismiss(k)); renderSuggestions(); toast('Brought back the songs you passed on'); };
   }
 
   // ---------- settings ----------

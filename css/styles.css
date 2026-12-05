@@ -153,3 +153,9 @@ a { color: var(--accent); }
 #songView.playing .keyrow, #songView.playing #moreBox, #songView.playing .song-artist, #songView.playing .navrow { display: none; }
 #songView.playing .song-title { font-size: 17px; }
 #songView.playing .trbanner { margin-top: 2px; }
+
+/* Suggestion cards: pass button */
+.card.sug { position: relative; transition: opacity .18s, transform .18s; }
+.card.sug h3 { padding-right: 34px; }
+.sug-x { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; border-radius: 50%; border: 1px solid #ddd; background: #fff; color: #777; font-size: 15px; }
+.card.leaving { opacity: 0; transform: translateX(40px); }

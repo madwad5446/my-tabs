@@ -16,7 +16,7 @@
   let listeners = [];
   let status = { state: 'local', msg: 'Not connected. Songs are saved on this device only.', at: 0 };
 
-  function emptyLib() { return { v: 1, songs: {}, prefs: {}, removed: {} }; }
+  function emptyLib() { return { v: 1, songs: {}, prefs: {}, removed: {}, dismissed: {} }; }
 
   function seedSong(s) {
     const id = s.id;
@@ -51,6 +51,12 @@
     }
     const rids = new Set([...Object.keys(a.removed || {}), ...Object.keys(b.removed || {})]);
     for (const id of rids) out.removed[id] = Math.max((a.removed || {})[id] || 0, (b.removed || {})[id] || 0);
+    // dismissed suggestions: value > 0 = hidden at that time, value < 0 = restored at that time
+    const dids = new Set([...Object.keys(a.dismissed || {}), ...Object.keys(b.dismissed || {})]);
+    for (const k of dids) {
+      const x = (a.dismissed || {})[k] || 0, y = (b.dismissed || {})[k] || 0;
+      out.dismissed[k] = Math.abs(x) >= Math.abs(y) ? x : y;
+    }
     // a song removed after its last edit stays removed
     for (const id of Object.keys(out.removed)) {
       const s = out.songs[id];
@@ -185,6 +191,10 @@
       lib.songs[song.id] = song;
       saveLocal(); scheduleSync();
     },
+    dismissed: key => ((lib.dismissed || {})[key] || 0) > 0,
+    dismissedKeys: () => Object.keys(lib.dismissed || {}).filter(k => lib.dismissed[k] > 0),
+    dismiss(key) { lib.dismissed = lib.dismissed || {}; lib.dismissed[key] = now(); saveLocal(); scheduleSync(); },
+    undismiss(key) { lib.dismissed = lib.dismissed || {}; lib.dismissed[key] = -now(); saveLocal(); scheduleSync(); },
     removedSeedSongs() {
       return (window.SEED_SONGS || []).filter(s => lib.removed[s.id]).map(seedSong);
     },
