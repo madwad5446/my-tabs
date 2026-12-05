@@ -233,9 +233,40 @@
     } else {
       el.innerHTML = renderSheet(sheet, st.transpose, flats);
     }
+    fitSheet();
     $('#spdRange').value = st.speed;
     $('#spdLabel').textContent = 'Speed ' + st.speed;
   }
+
+  // Shrink the sheet text so the longest line fits the screen width.
+  // A- / A+ set the largest size allowed; the app only goes smaller when a line would be cut off.
+  const MIN_FIT = 9;
+  let charRatio = 0;
+  function fitSheet() {
+    const el = $('#sheet'), wrap = $('#sheetWrap');
+    const max = ui.font || 15;
+    el.style.fontSize = '';
+    el.classList.toggle('wrap', !!ui.wrap);
+    if (ui.fit === false || ui.wrap || !el.querySelector('.ln')) { el.style.fontSize = max + 'px'; return; }
+    if (!charRatio) {
+      const probe = document.createElement('span');
+      probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;font-size:100px;font-family:var(--mono)';
+      probe.textContent = 'M'.repeat(20);
+      document.body.appendChild(probe);
+      charRatio = probe.getBoundingClientRect().width / 2000;
+      probe.remove();
+    }
+    let longest = 0;
+    el.querySelectorAll('.ln:not(.sec)').forEach(d => { const n = d.textContent.replace(/\s+$/, '').length; if (n > longest) longest = n; });
+    const cs = getComputedStyle(wrap);
+    const avail = wrap.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2;
+    let size = longest ? Math.floor((avail / (longest * charRatio)) * 10) / 10 : max;
+    size = Math.min(max, size);
+    if (size < MIN_FIT) { size = MIN_FIT; el.classList.add('wrap'); }
+    el.style.fontSize = size + 'px';
+    $('#fontNote').textContent = size < max ? 'Text shrunk to fit' : '';
+  }
+  window.addEventListener('resize', () => { if (currentId) fitSheet(); });
 
   function renderSheet(text, semis, flats) {
     let tabNote = false;
@@ -440,7 +471,7 @@
     $('#cfgOwner').value = c.owner || ''; $('#cfgRepo').value = c.repo || 'my-tabs-data'; $('#cfgToken').value = c.token || '';
     $('#fontSel').innerHTML = [12, 13, 14, 15, 16, 17, 18, 20, 22, 24].map(n => `<option value="${n}">${n} px${n === 15 ? ' (default)' : ''}</option>`).join('');
     $('#fontSel').value = ui.font || 15;
-    $('#wrapChk').checked = !!ui.wrap; $('#dgChk').checked = ui.diagrams !== false;
+    $('#wrapChk').checked = !!ui.wrap; $('#dgChk').checked = ui.diagrams !== false; $('#fitChk').checked = ui.fit !== false;
     showStatus(Store.status());
   }
   function showStatus(st) {
@@ -462,6 +493,7 @@
   $('#syncNow').onclick = () => Store.sync();
   $('#fontSel').onchange = e => { ui.font = +e.target.value; Store.setUi({ font: ui.font }); };
   $('#wrapChk').onchange = e => { ui.wrap = e.target.checked; Store.setUi({ wrap: ui.wrap }); };
+  $('#fitChk').onchange = e => { ui.fit = e.target.checked; Store.setUi({ fit: ui.fit }); };
   $('#dgChk').onchange = e => { ui.diagrams = e.target.checked; Store.setUi({ diagrams: ui.diagrams }); };
   $('#exportBtn').onclick = () => {
     const blob = new Blob([JSON.stringify(Store.exportAll(), null, 1)], { type: 'application/json' });

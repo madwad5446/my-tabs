@@ -58,8 +58,9 @@
       </div>
       <div class="sechead">Display</div>
       <div class="card">
-        <div class="field"><label>Sheet text size</label>
+        <div class="field"><label>Largest sheet text size</label>
           <select id="fontSel"></select></div>
+        <div class="field"><label><input type="checkbox" id="fitChk" style="width:auto"> Shrink text to fit the screen width (recommended)</label></div>
         <div class="field"><label><input type="checkbox" id="wrapChk" style="width:auto"> Wrap long lines (turn off to keep chords lined up exactly)</label></div>
         <div class="field"><label><input type="checkbox" id="dgChk" style="width:auto"> Show chord diagrams on each song</label></div>
       </div>
@@ -112,7 +113,7 @@
     <div id="easyBox" class="hidden"></div>
     <div class="diagrams" id="diagrams"></div>
   </div>
-  <div id="sheetWrap"><div id="sheet" class="sheet"></div></div>
+  <div id="sheetWrap"><div id="fontNote" class="hint" style="text-align:right;min-height:0"></div><div id="sheet" class="sheet"></div></div>
   <div class="dock">
     <button class="play" id="playBtn" aria-label="Start autoscroll">▶</button>
     <button id="slowBtn" aria-label="Slower">−</button>

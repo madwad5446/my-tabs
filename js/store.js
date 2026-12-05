@@ -210,7 +210,7 @@
     setConfig(c) { cfg = { ...cfg, ...c }; LS.set('gt.cfg', cfg); },
     configured,
     sync,
-    ui: () => LS.get('gt.ui', { font: 15, wrap: false, diagrams: true, sort: 'title' }),
+    ui: () => LS.get('gt.ui', { font: 15, wrap: false, fit: true, diagrams: true, sort: 'title' }),
     setUi(p) { LS.set('gt.ui', { ...Store.ui(), ...p }); },
     exportAll() {
       const sheets = {};
