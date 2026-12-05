@@ -437,7 +437,7 @@
   // ---------- settings ----------
   function renderSettings() {
     const c = Store.config();
-    $('#cfgOwner').value = c.owner || ''; $('#cfgRepo').value = c.repo || ''; $('#cfgToken').value = c.token || '';
+    $('#cfgOwner').value = c.owner || ''; $('#cfgRepo').value = c.repo || 'my-tabs-data'; $('#cfgToken').value = c.token || '';
     $('#fontSel').innerHTML = [12, 13, 14, 15, 16, 17, 18, 20, 22, 24].map(n => `<option value="${n}">${n} px${n === 15 ? ' (default)' : ''}</option>`).join('');
     $('#fontSel').value = ui.font || 15;
     $('#wrapChk').checked = !!ui.wrap; $('#dgChk').checked = ui.diagrams !== false;
@@ -451,7 +451,12 @@
   }
   Store.onChange(st => { showStatus(st); if (st.state === 'ok') { renderList(); if (currentId && Store.song(currentId)) renderSong(); } });
   $('#cfgSave').onclick = async () => {
-    Store.setConfig({ owner: $('#cfgOwner').value.trim(), repo: $('#cfgRepo').value.trim(), token: $('#cfgToken').value.trim() });
+    const owner = $('#cfgOwner').value.trim(), repo = $('#cfgRepo').value.trim() || 'my-tabs-data', token = $('#cfgToken').value.trim();
+    $('#cfgRepo').value = repo;
+    const missing = [!owner && 'GitHub username', !token && 'access token'].filter(Boolean);
+    if (missing.length) { showStatus({ state: 'err', msg: 'Please fill in: ' + missing.join(' and ') + '.' }); return; }
+    Store.setConfig({ owner, repo, token });
+    showStatus({ state: 'busy', msg: 'Connecting…' });
     await Store.sync();
   };
   $('#syncNow').onclick = () => Store.sync();
