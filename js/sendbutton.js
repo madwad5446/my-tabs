@@ -74,7 +74,15 @@ window.SEND_SRC = `(async () => {
 // ---- App side: receive sheets from the button ----
 (function () {
   const link = document.getElementById('sendBtnLink');
-  if (link) link.href = 'javascript:' + encodeURIComponent(window.SEND_SRC);
+  const code = 'javascript:' + encodeURIComponent(window.SEND_SRC);
+  if (link) link.href = code;
+  const copyBtn = document.getElementById('copySendBtn');
+  if (copyBtn) copyBtn.onclick = async () => {
+    try { await navigator.clipboard.writeText(code); }
+    catch (e) { const ta = document.createElement('textarea'); ta.value = code; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+    copyBtn.textContent = 'Copied ✓';
+    setTimeout(() => { copyBtn.textContent = 'Copy button code'; }, 2500);
+  };
   const UG = ['https://tabs.ultimate-guitar.com', 'https://www.ultimate-guitar.com'];
   const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
   const seen = new Set();
