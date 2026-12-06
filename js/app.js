@@ -75,7 +75,7 @@
     const sort = ui.sort || 'title';
     $$('#sortSeg button').forEach(b => b.classList.toggle('on', b.dataset.sort === sort));
     $('#crowdNote').classList.toggle('hidden', sort !== 'crowd');
-    const memF = ui.mem || 'all';
+    const memF = ui.mem === 'yes' ? 'yes' : 'all';
     $$('#memSeg button').forEach(b => b.classList.toggle('on', b.dataset.mem === memF));
     let songs = Store.songs().filter(s => s.status !== 'learning');
     if (memF === 'yes') songs = songs.filter(s => s.memorized);
