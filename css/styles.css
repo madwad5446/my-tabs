@@ -159,3 +159,23 @@ a { color: var(--accent); }
 .card.sug h3 { padding-right: 34px; }
 .sug-x { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; border-radius: 50%; border: 1px solid #ddd; background: #fff; color: #777; font-size: 15px; }
 .card.leaving { opacity: 0; transform: translateX(40px); }
+
+/* Swipe actions: Memorized / Move to Learn / Remove */
+.swipe-acts { position: absolute; right: 0; top: 0; bottom: 0; display: flex; width: 246px; }
+.swipe-acts button { flex: 1; border: 0; color: #fff; font-weight: 700; font-size: 13px; line-height: 1.2; }
+.swipe-acts .sw-mem { background: #2e7d4f; }
+.swipe-acts .sw-learn { background: var(--accent); }
+.swipe-acts .swipe-del { position: static; width: auto; background: var(--red); }
+.pill.mem { background: #e3f3e9; color: #2e7d4f; font-weight: 700; }
+#memSeg button { padding: 4px 10px; font-size: 13px; }
+/* Action sheet */
+#actWrap { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 40; display: flex; align-items: flex-end; }
+#actSheet { background: #fff; width: 100%; border-radius: 16px 16px 0 0; padding: 8px 12px calc(12px + env(safe-area-inset-bottom)); }
+#actSheet .sheet-title { text-align: center; color: var(--muted); font-size: 13px; padding: 6px 0 8px; }
+#actSheet button, #actSheet a { display: block; width: 100%; text-align: center; padding: 14px; font-size: 17px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--accent); text-decoration: none; }
+#actSheet .danger { color: var(--red); }
+#actSheet .cancel { font-weight: 700; color: var(--ink); }
+/* Learning list */
+.card.learnrow { display: flex; align-items: center; gap: 10px; padding: 12px 14px; }
+.card.learnrow .main { flex: 1; min-width: 0; }
+.card.learnrow .by { margin: 0; }

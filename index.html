@@ -23,6 +23,11 @@
         <button data-sort="crowd">Crowd favorites</button>
       </div>
     </div>
+    <div class="seg" id="memSeg" style="padding:0 14px 8px;background:var(--card);border-bottom:1px solid var(--line);margin:0">
+      <button data-mem="all">All</button>
+      <button data-mem="yes">✓ Memorized</button>
+      <button data-mem="no">Not memorized</button>
+    </div>
     <div id="crowdNote" class="hint hidden" style="padding:8px 16px">Most recognizable songs first, ranked by how many guitar players use them on Ultimate Guitar. Songs you mark "Good for groups" always come first.</div>
     <ul class="list" id="songList"></ul>
     <button class="fab" id="addBtn" aria-label="Add a song">+</button>
@@ -111,7 +116,7 @@
       <div>
         <a class="iconbtn" id="ugLink" target="_blank" rel="noopener">Ultimate Guitar</a>
         <button class="iconbtn" id="editBtn">Edit</button>
-        <button class="iconbtn" id="removeBtn" style="color:var(--red)">Remove</button>
+        <button class="iconbtn" id="actBtn" style="font-size:20px;font-weight:700" aria-label="More actions">⋯</button>
       </div>
     </div>
     <div class="song-title" id="sTitle"></div>
@@ -179,6 +184,7 @@
   </div>
 </section>
 
+<div id="actWrap" class="hidden"><div id="actSheet"></div></div>
 <div id="toast" class="toast hidden"></div>
 
 <script src="js/chords.js"></script>

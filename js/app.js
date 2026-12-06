@@ -75,8 +75,12 @@
     const sort = ui.sort || 'title';
     $$('#sortSeg button').forEach(b => b.classList.toggle('on', b.dataset.sort === sort));
     $('#crowdNote').classList.toggle('hidden', sort !== 'crowd');
-    let songs = Store.songs();
-    $('#count').textContent = songs.length + ' songs';
+    const memF = ui.mem || 'all';
+    $$('#memSeg button').forEach(b => b.classList.toggle('on', b.dataset.mem === memF));
+    let songs = Store.songs().filter(s => s.status !== 'learning');
+    if (memF === 'yes') songs = songs.filter(s => s.memorized);
+    else if (memF === 'no') songs = songs.filter(s => !s.memorized);
+    $('#count').textContent = songs.length + (memF === 'yes' ? ' memorized' : memF === 'no' ? ' to practice' : ' songs');
     if (q) songs = songs.filter(s => norm(s.title + ' ' + s.artist).includes(q) || norm(s.artist + ' ' + s.title).includes(q));
     if (sort === 'title') songs.sort((a, b) => sortName(a.title).localeCompare(sortName(b.title)) || sortName(a.artist).localeCompare(sortName(b.artist)));
     else if (sort === 'artist') songs.sort((a, b) => sortName(a.artist).localeCompare(sortName(b.artist)) || sortName(a.title).localeCompare(sortName(b.title)));
@@ -86,7 +90,7 @@
     });
 
     const ul = $('#songList');
-    if (!songs.length) { ul.innerHTML = `<div class="empty">${q ? 'No songs match “' + esc($('#search').value) + '”.' : 'No songs yet. Tap + to add one.'}</div>`; return; }
+    if (!songs.length) { ul.innerHTML = `<div class="empty">${q ? 'No songs match “' + esc($('#search').value) + '”.' : memF === 'yes' ? 'No memorized songs yet. Open a song and tap ⋯ → Mark as memorized, or swipe a song left.' : 'No songs here yet. Tap + to add one.'}</div>`; return; }
     let html = '', last = '';
     songs.forEach((s, i) => {
       if (sort !== 'crowd') {
@@ -97,13 +101,14 @@
       }
       const st = songState(s);
       const hasSheet = !!s.sheetU || !!Store.getSheet(s.id);
-      html += `<li class="swipe" data-id="${esc(s.id)}"><button class="swipe-del" data-del="${esc(s.id)}">Remove</button><div class="row">
+      html += `<li class="swipe" data-id="${esc(s.id)}"><div class="swipe-acts"><button class="sw-mem" data-mem="${esc(s.id)}">${s.memorized ? 'Not<br>memorized' : '✓<br>Memorized'}</button><button class="sw-learn" data-learn="${esc(s.id)}">Move to<br>Learn</button><button class="swipe-del" data-del="${esc(s.id)}">Remove</button></div><div class="row">
         ${sort === 'crowd' ? `<span class="rank">${i + 1}</span>` : ''}
         <div class="main"><div class="t">${esc(s.title)}</div><div class="a">${esc(s.artist)}</div></div>
         <div class="meta">
           ${st.playKey ? `<span class="pill ${st.changed ? 'tr' : 'key'}">${esc(st.playKey)}${st.changed ? ' ↕' : ''}</span>` : ''}
           ${st.capo ? `<span class="pill">Capo ${st.capo}</span>` : ''}
           ${sort === 'crowd' && isCrowd(s) ? '<span class="pill crowd">Crowd pleaser</span>' : ''}
+          ${s.memorized ? '<span class="pill mem">✓ Memorized</span>' : ''}
           ${hasSheet ? '' : '<span class="pill nosheet">no sheet</span>'}
         </div></div></li>`;
     });
@@ -111,7 +116,8 @@
     attachSwipes();
   }
 
-  // Swipe a row left to reveal Remove. Tap a row to open it.
+  // Swipe a row left to reveal Memorized / Move to Learn / Remove. Tap a row to open it.
+  const SW = 246;
   function attachSwipes() {
     $$('#songList .swipe').forEach(li => {
       const row = li.querySelector('.row');
@@ -122,8 +128,8 @@
         const mx = e.touches[0].clientX - x0, my = e.touches[0].clientY - y0;
         if (horizontal === null && (Math.abs(mx) > 8 || Math.abs(my) > 8)) horizontal = Math.abs(mx) > Math.abs(my);
         if (!horizontal) return;
-        const open = li.classList.contains('open') ? -96 : 0;
-        dx = Math.min(0, Math.max(-120, open + mx));
+        const open = li.classList.contains('open') ? -SW : 0;
+        dx = Math.min(0, Math.max(-SW - 20, open + mx));
         row.style.transform = `translateX(${dx}px)`;
       }, { passive: true });
       row.addEventListener('touchend', () => {
@@ -133,7 +139,7 @@
           const open = dx < -48;
           $$('#songList .swipe.open').forEach(o => { if (o !== li) { o.classList.remove('open'); o.querySelector('.row').style.transform = ''; } });
           li.classList.toggle('open', open);
-          row.style.transform = open ? 'translateX(-96px)' : '';
+          row.style.transform = open ? `translateX(-${SW}px)` : '';
         }
       });
       row.addEventListener('click', () => {
@@ -141,9 +147,35 @@
         openSong(li.dataset.id);
       });
       // Right-click (desktop) also offers remove
-      row.addEventListener('contextmenu', e => { e.preventDefault(); li.classList.add('open'); row.style.transform = 'translateX(-96px)'; });
+      row.addEventListener('contextmenu', e => { e.preventDefault(); li.classList.add('open'); row.style.transform = `translateX(-${SW}px)`; });
     });
     $$('#songList .swipe-del').forEach(b => b.onclick = e => { e.stopPropagation(); removeSong(b.dataset.del); });
+    $$('#songList .sw-mem').forEach(b => b.onclick = e => { e.stopPropagation(); toggleMemorized(b.dataset.mem); });
+    $$('#songList .sw-learn').forEach(b => b.onclick = e => { e.stopPropagation(); moveToLearn(b.dataset.learn); });
+  }
+
+  function toggleMemorized(id) {
+    const s = Store.song(id); if (!s) return;
+    s.memorized = !s.memorized;
+    Store.saveSong(s);
+    renderList();
+    if (currentId === id) renderSong();
+    toast(s.memorized ? `“${s.title}” marked as memorized` : `“${s.title}” is no longer marked memorized`);
+  }
+  function moveToLearn(id) {
+    const s = Store.song(id); if (!s) return;
+    s.status = 'learning';
+    Store.saveSong(s);
+    if (currentId === id) closeSong();
+    renderList();
+    toast(`Moved “${s.title}” to Learn`, { label: 'Undo', fn: () => { s.status = ''; Store.saveSong(s); renderList(); } }, 6000);
+  }
+  function moveToMyTabs(id) {
+    const s = Store.song(id); if (!s) return;
+    s.status = '';
+    Store.saveSong(s);
+    renderSuggestions(); renderList();
+    toast(`“${s.title}” is back in your Songs list`);
   }
 
   function removeSong(id) {
@@ -155,6 +187,7 @@
   }
 
   $('#search').addEventListener('input', renderList);
+  $$('#memSeg button').forEach(b => b.onclick = () => { ui.mem = b.dataset.mem; Store.setUi({ mem: ui.mem }); renderList(); $('#listView').scrollTop = 0; });
   $$('#sortSeg button').forEach(b => b.onclick = () => { ui.sort = b.dataset.sort; Store.setUi({ sort: ui.sort }); renderList(); $('#listView').scrollTop = 0; });
   $('#addBtn').onclick = () => openEdit(null);
 
@@ -180,6 +213,7 @@
     $('#songView').classList.add('hidden');
     currentId = null;
     renderList();
+    if (!$('#suggestView').classList.contains('hidden')) renderSuggestions();
     if (!fromPop && history.state && history.state.song) goBack();
   }
 
@@ -188,7 +222,7 @@
     if (!song) return;
     const st = songState(song);
     const flats = C.useFlats(st.playKey);
-    $('#sTitle').textContent = song.title;
+    $('#sTitle').innerHTML = esc(song.title) + (song.memorized ? ' <span class="pill mem" style="vertical-align:middle;font-size:12px">✓ Memorized</span>' : '') + (song.status === 'learning' ? ' <span class="pill" style="vertical-align:middle;font-size:12px">Learning</span>' : '');
     $('#sArtist').textContent = song.artist;
     $('#ugLink').classList.toggle('hidden', !song.ugUrl);
     if (song.ugUrl) $('#ugLink').href = song.ugUrl;
@@ -376,7 +410,27 @@
 
   $('#backBtn').onclick = () => closeSong();
   $('#editBtn').onclick = () => openEdit(currentId);
-  $('#removeBtn').onclick = () => removeSong(currentId);
+  $('#actBtn').onclick = () => {
+    const s = Store.song(currentId); if (!s) return;
+    const learning = s.status === 'learning';
+    $('#actSheet').innerHTML = `<div class="sheet-title">${esc(s.title)}</div>
+      <button data-a="mem">${s.memorized ? 'Unmark memorized' : '✓ Mark as memorized'}</button>
+      <button data-a="learn">${learning ? 'Move back to My Songs' : 'Move to Learn'}</button>
+      <button data-a="edit">Edit song and sheet</button>
+      ${s.ugUrl ? `<a data-a="ug" href="${esc(s.ugUrl)}" target="_blank" rel="noopener">Open on Ultimate Guitar</a>` : ''}
+      <button data-a="remove" class="danger">Remove from the app</button>
+      <button data-a="close" class="cancel">Cancel</button>`;
+    $('#actWrap').classList.remove('hidden');
+    $$('#actSheet [data-a]').forEach(b => b.onclick = () => {
+      const a = b.dataset.a;
+      $('#actWrap').classList.add('hidden');
+      if (a === 'mem') toggleMemorized(currentId);
+      else if (a === 'learn') { if (learning) { moveToMyTabs(currentId); renderSong(); } else moveToLearn(currentId); }
+      else if (a === 'edit') openEdit(currentId);
+      else if (a === 'remove') removeSong(currentId);
+    });
+  };
+  $('#actWrap').onclick = e => { if (e.target.id === 'actWrap') $('#actWrap').classList.add('hidden'); };
 
   // ---------- add / edit ----------
   let editingId = null;
@@ -465,22 +519,31 @@
     }
     const list = pool.slice(0, SUG_SHOWN);
     const hiddenCount = all.length - all.filter(s => !Store.dismissed(sugKey(s))).length;
-    $('#sugList').innerHTML = list.map((s, i) => `<div class="card sug" data-i="${i}">
+    const learning = Store.songs().filter(s => s.status === 'learning').sort((a, b) => sortName(a.title).localeCompare(sortName(b.title)));
+    const learnHtml = `<div class="sechead">Learning now${learning.length ? ' (' + learning.length + ')' : ''}</div>` + (learning.length
+      ? learning.map(s => `<div class="card learnrow" data-open="${esc(s.id)}"><div class="main"><h3>${esc(s.title)}</h3><div class="by">${esc(s.artist)}</div></div>
+          <button class="smallbtn" data-back="${esc(s.id)}">Learned it → My Songs</button></div>`).join('')
+      : '<div class="hint" style="margin:0 4px 6px">Nothing here yet. In Songs, swipe a song left and tap <b>Move to Learn</b>, or tap <b>Learn this</b> on a suggestion below.</div>')
+      + '<div class="sechead">Suggested for you</div>';
+    $('#sugList').innerHTML = learnHtml + list.map((s, i) => `<div class="card sug" data-i="${i}">
       <button class="sug-x" data-x="${i}" aria-label="Not for me">✕</button>
       <h3>${esc(s.title)}</h3><div class="by">${esc(s.artist)}${s.group ? ' <span class="pill crowd">Great for groups</span>' : ''}</div>
       <div class="chordlist">${esc(s.chords.join('  '))}</div>
       <div class="hint">${s.capo ? 'Capo ' + s.capo : 'No capo'} · ${s.chords.length} chords</div>
       <div class="why">${esc(s.why)}</div>
-      <div class="acts"><a class="btn alt" href="${esc(s.ugUrl)}" target="_blank" rel="noopener">Open on Ultimate Guitar</a><button class="btn" data-add="${i}">Add to My Songs</button><button class="btn alt" data-x="${i}">Not for me</button></div>
+      <div class="acts"><a class="btn alt" href="${esc(s.ugUrl)}" target="_blank" rel="noopener">Open on Ultimate Guitar</a><button class="btn" data-learnadd="${i}">Learn this</button><button class="btn alt" data-add="${i}">Add to My Songs</button><button class="btn alt" data-x="${i}">Not for me</button></div>
     </div>`).join('') + (list.length ? '' : '<div class="empty">No more suggestions in this list. Try another filter, or bring back ones you passed on.</div>')
       + `<div class="hint" style="text-align:center;margin:14px 0">${pool.length > SUG_SHOWN ? (pool.length - SUG_SHOWN) + ' more waiting. Pass on one and the next appears.' : ''}${hiddenCount ? ` <button class="smallbtn" id="sugRestore">Bring back ${hiddenCount} passed</button>` : ''}</div>`;
-    $$('#sugList [data-add]').forEach(b => b.onclick = () => {
-      const s = list[+b.dataset.add];
+    $$('#sugList [data-open]').forEach(c => c.onclick = e => { if (e.target.closest('[data-back]')) return; openSong(c.dataset.open); });
+    $$('#sugList [data-back]').forEach(b => b.onclick = e => { e.stopPropagation(); moveToMyTabs(b.dataset.back); });
+    $$('#sugList [data-add], #sugList [data-learnadd]').forEach(b => b.onclick = () => {
+      const learnIt = 'learnadd' in b.dataset;
+      const s = list[+(learnIt ? b.dataset.learnadd : b.dataset.add)];
       const m = /-(\d+)$/.exec(s.ugUrl);
-      const song = { id: m ? 'ug' + m[1] : 'my' + Date.now().toString(36), title: s.title, artist: s.artist, type: 'Chords', ugUrl: s.ugUrl, key: '', ugKey: '', capo: s.capo, tuning: 'Standard (E A D G B E)', chords: s.chords, pop: s.pop, source: 'ug', crowd: s.group ? 'yes' : '', sheetU: 0 };
+      const song = { id: m ? 'ug' + m[1] : 'my' + Date.now().toString(36), title: s.title, artist: s.artist, type: 'Chords', ugUrl: s.ugUrl, key: '', ugKey: '', capo: s.capo, tuning: 'Standard (E A D G B E)', chords: s.chords, pop: s.pop, source: 'ug', crowd: s.group ? 'yes' : '', sheetU: 0, status: learnIt ? 'learning' : '' };
       Store.saveSong(song);
       renderSuggestions(); renderList();
-      toast(`Added “${s.title}”`, { label: 'Open', fn: () => { showTab('listView'); openSong(song.id); } });
+      toast(learnIt ? `“${s.title}” added to Learning now` : `Added “${s.title}” to your Songs`, { label: 'Open', fn: () => { openSong(song.id); } });
     });
     $$('#sugList [data-x]').forEach(b => b.onclick = () => {
       const s = list[+b.dataset.x];
