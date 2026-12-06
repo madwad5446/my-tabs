@@ -451,6 +451,7 @@
     scroll.on = false; cancelAnimationFrame(scroll.raf);
     $('#playBtn').textContent = '▶';
     $('#songView').classList.remove('playing');
+    if (window.__pendingReload) setTimeout(() => location.reload(), 300);
     try { if (wakeLock) wakeLock.release(); } catch (e) {} wakeLock = null;
   }
   $('#playBtn').onclick = () => scroll.on ? stopScroll() : startScroll();
@@ -682,6 +683,20 @@
   applyTheme();
   // Re-measure the sheet once the songbook fonts arrive
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { charRatio = 0; if (currentId) fitSheet(); });
+
+  // ---------- updates ----------
+  $('#appVersion').textContent = window.APP_VERSION || '';
+  $('#checkUpdate').onclick = async () => {
+    const b = $('#checkUpdate'); b.textContent = 'Checking…';
+    try {
+      const r = await fetch('index.html', { cache: 'no-store' });
+      const html = await r.text();
+      const m = html.match(/APP_VERSION = '([^']+)'/);
+      if (m && m[1] !== window.APP_VERSION) { b.textContent = 'Updating…'; if (window.__swReg) await window.__swReg.update().catch(() => {}); setTimeout(() => location.reload(), 600); return; }
+      b.textContent = 'You have the latest version';
+    } catch (e) { b.textContent = 'Could not check (offline?)'; }
+    setTimeout(() => { b.textContent = 'Check for updates now'; }, 3000);
+  };
 
   // ---------- start ----------
   Store.init();

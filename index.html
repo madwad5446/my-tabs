@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=Playfair+Display:wght@700;800&family=Source+Sans+3:wght@400;600;700&display=swap">
   <link rel="stylesheet" href="css/styles.css">
-  <script>try { var t = JSON.parse(localStorage.getItem('gt.ui') || '{}').theme; if (t === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); } catch (e) {}</script>
+  <script>window.APP_VERSION = '2026-12-06.3'; try { var t = JSON.parse(localStorage.getItem('gt.ui') || '{}').theme; if (t === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); } catch (e) {}</script>
 </head>
 <body>
 <div id="app">
@@ -90,6 +90,12 @@
       <div class="card">
         <div class="field"><label><input type="checkbox" id="stageChk" style="width:auto"> Stage mode: dark background for dim rooms and live playing (also the ☾ button on each song)</label></div>
         <div class="field"><label><input type="checkbox" id="dgChk" style="width:auto"> Keep the Chords panel (diagrams, easier shapes) open on every song</label></div>
+      </div>
+      <div class="sechead">App updates</div>
+      <div class="card">
+        <div class="hint">The app checks for updates every time you open it or switch back to it. New versions load by themselves.</div>
+        <div class="hint" style="margin-top:6px">Version: <b id="appVersion"></b></div>
+        <button class="btn alt" id="checkUpdate" style="margin-top:8px">Check for updates now</button>
       </div>
       <div class="sechead">Backup</div>
       <div class="card">
@@ -197,7 +203,25 @@
 <script src="js/app.js"></script>
 <script src="js/sendbutton.js"></script>
 <script>
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  // Always check for a newer version: on open, whenever the app comes back to the screen,
+  // and every 5 minutes while it is open. A new version reloads the app right away.
+  if ('serviceWorker' in navigator) {
+    let reloading = false;
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloading) return;
+      reloading = true;
+      const playing = document.getElementById('songView') && document.getElementById('songView').classList.contains('playing');
+      if (playing) { window.__pendingReload = true; return; } // never interrupt autoscroll mid-song
+      location.reload();
+    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+      window.__swReg = reg;
+      const check = () => reg.update().catch(() => {});
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+      setInterval(check, 5 * 60 * 1000);
+    }).catch(() => {});
+  }
 </script>
 </body>
 </html>
