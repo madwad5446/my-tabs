@@ -179,3 +179,23 @@ a { color: var(--accent); }
 .card.learnrow { display: flex; align-items: center; gap: 10px; padding: 12px 14px; }
 .card.learnrow .main { flex: 1; min-width: 0; }
 .card.learnrow .by { margin: 0; }
+
+.sheet .ln.wr { white-space: pre-wrap; }
+.linkbtn { border: 0; background: none; color: var(--accent); text-decoration: underline; font-size: inherit; padding: 0; }
+#fontNote { font-family: var(--sans); margin-bottom: 4px; }
+
+/* Phone turned sideways: keep the header and controls slim */
+@media (orientation: landscape) and (max-height: 520px) {
+  .songhead { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-items: center; padding: 0 10px 4px; }
+  .songhead .navrow { grid-column: 1 / -1; }
+  .songhead .iconbtn { padding: 2px 8px; }
+  .song-title { font-size: 17px; margin: 0; }
+  .song-artist { display: none; }
+  .keybox button { width: 28px; height: 28px; font-size: 16px; }
+  .keyrow { justify-content: flex-end; }
+  .trbanner { grid-column: 1 / -1; }
+  #moreBox { grid-column: 1 / -1; }
+  .dock { padding: 4px 8px; bottom: 6px; }
+  .dock button { height: 34px; min-width: 36px; font-size: 16px; }
+  #sheetWrap { padding-bottom: 90px; }
+}

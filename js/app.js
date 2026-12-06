@@ -255,8 +255,8 @@
     // Sheet
     const sheet = Store.getSheet(song.id);
     const el = $('#sheet');
-    el.classList.toggle('wrap', !!ui.wrap);
-    document.documentElement.style.setProperty('--sheet-size', (ui.font || 15) + 'px');
+    el.classList.remove('wrap');
+    sheetArgs = null;
     if (!sheet) {
       el.innerHTML = `<div class="nosheet-box"><b>No lyrics or chords added yet.</b>
         <p>Copy the sheet from Ultimate Guitar and paste it in. It is saved to your private library and shows up on all your devices.</p>
@@ -273,51 +273,106 @@
     $('#spdLabel').textContent = 'Speed ' + st.speed;
   }
 
-  // Shrink the sheet text so the longest line fits the screen width.
-  // A- / A+ set the largest size allowed; the app only goes smaller when a line would be cut off.
-  const MIN_FIT = 9;
-  let charRatio = 0;
-  function fitSheet() {
-    const el = $('#sheet'), wrap = $('#sheetWrap');
-    const max = ui.font || 15;
-    el.style.fontSize = '';
-    el.classList.toggle('wrap', !!ui.wrap);
-    if (ui.fit === false || ui.wrap || !el.querySelector('.ln')) { el.style.fontSize = max + 'px'; return; }
+  // Text size and line wrapping.
+  // Auto (default): the text shrinks so the longest line fits the screen width.
+  // A- / A+: you pick the size. If lines get too long for the screen, they wrap,
+  // and a chord line wraps at the same spot as the lyric under it so chords stay lined up.
+  const MIN_SIZE = 9, MAX_SIZE = 34, AUTO_MAX = 17;
+  let charRatio = 0, sheetArgs = null, shownSize = 15;
+  function measure() {
     if (!charRatio) {
       const probe = document.createElement('span');
       probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;font-size:100px;font-family:var(--mono)';
       probe.textContent = 'M'.repeat(20);
       document.body.appendChild(probe);
-      charRatio = probe.getBoundingClientRect().width / 2000;
+      charRatio = probe.getBoundingClientRect().width / 2000 || 0.6;
       probe.remove();
     }
-    let longest = 0;
-    el.querySelectorAll('.ln:not(.sec)').forEach(d => { const n = d.textContent.replace(/\s+$/, '').length; if (n > longest) longest = n; });
-    const cs = getComputedStyle(wrap);
-    const avail = wrap.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2;
-    let size = longest ? Math.floor((avail / (longest * charRatio)) * 10) / 10 : max;
-    size = Math.min(max, size);
-    if (size < MIN_FIT) { size = MIN_FIT; el.classList.add('wrap'); }
-    el.style.fontSize = size + 'px';
-    $('#fontNote').textContent = size < max ? 'Text shrunk to fit' : '';
+    const wrap = $('#sheetWrap'), cs = getComputedStyle(wrap);
+    return wrap.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 4;
   }
-  window.addEventListener('resize', () => { if (currentId) fitSheet(); });
+  function fitSheet() {
+    const el = $('#sheet');
+    if (!sheetArgs) { el.style.fontSize = (ui.size || 15) + 'px'; $('#fontNote').innerHTML = ''; return; }
+    const avail = measure();
+    const lines = sheetArgs.text.replace(/\r/g, '').split('\n');
+    let longest = 0;
+    lines.forEach(l => { const k = C.classifyLine(l); if (k !== 'section') { const n = (k === 'chords' ? C.transposeChordLine(l, sheetArgs.semis, sheetArgs.flats) : l).replace(/\s+$/, '').length; if (n > longest) longest = n; } });
+    const fit = longest ? Math.floor((avail / (longest * charRatio)) * 10) / 10 : AUTO_MAX;
+    let size = ui.size ? ui.size : Math.max(MIN_SIZE, Math.min(AUTO_MAX, fit));
+    size = Math.max(MIN_SIZE, Math.min(MAX_SIZE, size));
+    shownSize = size;
+    const cols = Math.max(12, Math.floor(avail / (size * charRatio)));
+    el.style.fontSize = size + 'px';
+    el.innerHTML = renderSheet(sheetArgs.text, sheetArgs.semis, sheetArgs.flats, longest > cols ? cols : 0);
+    const note = $('#fontNote');
+    if (ui.size) note.innerHTML = `Text size ${Math.round(size)}${longest > cols ? ' · long lines wrap' : ''} · <button class="linkbtn" id="fitReset">Fit to screen</button>`;
+    else note.innerHTML = fit < AUTO_MAX ? 'Auto-sized to fit · use A− / A+ to change' : '';
+    const r = $('#fitReset'); if (r) r.onclick = e => { e.stopPropagation(); ui.size = null; Store.setUi({ size: null }); fitSheet(); };
+  }
+  let resizeT;
+  const relayout = () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (currentId) fitSheet(); }, 120); };
+  window.addEventListener('resize', relayout);
+  window.addEventListener('orientationchange', relayout);
 
-  function renderSheet(text, semis, flats) {
+  // Split a chord line and the lyric under it at the same column.
+  function wrapPair(c, l, cols) {
+    const out = [];
+    while (c.replace(/\s+$/, '').length > cols || l.replace(/\s+$/, '').length > cols) {
+      let p = cols;
+      for (let i = cols; i >= Math.floor(cols * 0.45); i--) {
+        const lyricOk = i >= l.length || l[i] === ' ';
+        const chordOk = i >= c.length || c[i] === ' ' || c[i - 1] === ' ';
+        if (lyricOk && chordOk) { p = i; break; }
+      }
+      out.push([c.slice(0, p), l.slice(0, p)]);
+      let skip = (l[p] === ' ' && (c[p] === ' ' || p >= c.length)) ? 1 : 0;
+      c = c.slice(p + skip); l = l.slice(p + skip);
+    }
+    out.push([c, l]);
+    return out;
+  }
+  function wrapOne(t, cols, hard) {
+    const out = [];
+    while (t.replace(/\s+$/, '').length > cols) {
+      let p = hard ? cols : t.lastIndexOf(' ', cols);
+      if (p < cols * 0.4) p = cols;
+      out.push(t.slice(0, p));
+      t = t.slice(p).replace(/^ /, '');
+    }
+    out.push(t);
+    return out;
+  }
+
+  function renderSheet(text, semis, flats, cols) {
+    if (cols === undefined) { sheetArgs = { text, semis, flats }; }
     let tabNote = false;
-    const out = text.replace(/\r/g, '').split('\n').map(line => {
+    const lines = text.replace(/\r/g, '').split('\n');
+    const html = [];
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
       const kind = C.classifyLine(line);
-      if (kind === 'blank') return '<div class="ln"> </div>';
-      if (kind === 'section') return `<div class="ln sec">${esc(line.trim())}</div>`;
-      if (kind === 'chords') return `<div class="ln ch">${esc(C.transposeChordLine(line, semis, flats))}</div>`;
-      if (kind === 'tab') { if (semis) tabNote = true; return `<div class="ln tb">${esc(line)}</div>`; }
+      if (kind === 'blank') { html.push('<div class="ln"> </div>'); continue; }
+      if (kind === 'section') { html.push(`<div class="ln sec">${esc(line.trim())}</div>`); continue; }
+      if (kind === 'chords') {
+        const ch = C.transposeChordLine(line, semis, flats);
+        const next = lines[i + 1];
+        if (cols && next !== undefined && C.classifyLine(next) === 'lyric') {
+          wrapPair(ch, next, cols).forEach(([a, b]) => { html.push(`<div class="ln ch">${esc(a) || ' '}</div><div class="ln">${esc(b) || ' '}</div>`); });
+          i++; continue;
+        }
+        (cols ? wrapOne(ch, cols) : [ch]).forEach(t => html.push(`<div class="ln ch">${esc(t)}</div>`));
+        continue;
+      }
+      if (kind === 'tab') { if (semis) tabNote = true; (cols ? wrapOne(line, cols, true) : [line]).forEach(t => html.push(`<div class="ln tb">${esc(t)}</div>`)); continue; }
       if (kind === 'inline') {
         const t = C.transposeInline(line, semis, flats);
-        return `<div class="ln">${esc(t).replace(/\[([A-G][^\]\s]{0,10})\]/g, (a, c) => C.isChord(c) ? `<span class="ic">${c}</span>` : a)}</div>`;
+        html.push(`<div class="ln${cols ? ' wr' : ''}">${esc(t).replace(/\[([A-G][^\]\s]{0,10})\]/g, (a, c) => C.isChord(c) ? `<span class="ic">${c}</span>` : a)}</div>`);
+        continue;
       }
-      return `<div class="ln">${esc(line)}</div>`;
-    }).join('');
-    return (tabNote ? '<div class="hint" style="font-family:var(--sans);margin-bottom:8px">Note: chord names are transposed. Tab lines (fret numbers) are shown as written.</div>' : '') + out;
+      (cols ? wrapOne(line, cols) : [line]).forEach(t => html.push(`<div class="ln">${esc(t)}</div>`));
+    }
+    return (tabNote ? '<div class="hint" style="font-family:var(--sans);margin-bottom:8px">Note: chord names are transposed. Tab lines (fret numbers) are shown as written.</div>' : '') + html.join('');
   }
 
   // Transpose and capo
@@ -402,8 +457,13 @@
   $('#spdRange').oninput = e => setSpeed(+e.target.value);
   $('#slowBtn').onclick = () => setSpeed(songState(Store.song(currentId)).speed - 1);
   $('#fastBtn').onclick = () => setSpeed(songState(Store.song(currentId)).speed + 1);
-  $('#fontUp').onclick = () => { ui.font = Math.min(28, (ui.font || 15) + 1); Store.setUi({ font: ui.font }); renderSong(); };
-  $('#fontDown').onclick = () => { ui.font = Math.max(10, (ui.font || 15) - 1); Store.setUi({ font: ui.font }); renderSong(); };
+  const setSize = d => {
+    ui.size = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(shownSize) + d));
+    Store.setUi({ size: ui.size });
+    fitSheet();
+  };
+  $('#fontUp').onclick = () => setSize(1);
+  $('#fontDown').onclick = () => setSize(-1);
   document.addEventListener('visibilitychange', async () => {
     if (document.visibilityState === 'visible' && scroll.on && 'wakeLock' in navigator) { try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} }
   });
@@ -563,9 +623,7 @@
   function renderSettings() {
     const c = Store.config();
     $('#cfgOwner').value = c.owner || ''; $('#cfgRepo').value = c.repo || 'my-tabs-data'; $('#cfgToken').value = c.token || '';
-    $('#fontSel').innerHTML = [12, 13, 14, 15, 16, 17, 18, 20, 22, 24].map(n => `<option value="${n}">${n} px${n === 15 ? ' (default)' : ''}</option>`).join('');
-    $('#fontSel').value = ui.font || 15;
-    $('#wrapChk').checked = !!ui.wrap; $('#dgChk').checked = !!ui.more; $('#fitChk').checked = ui.fit !== false;
+    $('#dgChk').checked = !!ui.more;
     showStatus(Store.status());
   }
   function showStatus(st) {
@@ -585,9 +643,6 @@
     await Store.sync();
   };
   $('#syncNow').onclick = () => Store.sync();
-  $('#fontSel').onchange = e => { ui.font = +e.target.value; Store.setUi({ font: ui.font }); };
-  $('#wrapChk').onchange = e => { ui.wrap = e.target.checked; Store.setUi({ wrap: ui.wrap }); };
-  $('#fitChk').onchange = e => { ui.fit = e.target.checked; Store.setUi({ fit: ui.fit }); };
   $('#dgChk').onchange = e => { ui.more = e.target.checked; Store.setUi({ more: ui.more }); };
   $('#exportBtn').onclick = () => {
     const blob = new Blob([JSON.stringify(Store.exportAll(), null, 1)], { type: 'application/json' });
