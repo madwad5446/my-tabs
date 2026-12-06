@@ -353,7 +353,7 @@
       const line = lines[i];
       const kind = C.classifyLine(line);
       if (kind === 'blank') { html.push('<div class="ln"> </div>'); continue; }
-      if (kind === 'section') { html.push(`<div class="ln sec">${esc(line.trim())}</div>`); continue; }
+      if (kind === 'section') { html.push(`<div class="ln sec">${esc(line.trim().replace(/^\[(.*)\]$/, '$1'))}</div>`); continue; }
       if (kind === 'chords') {
         const ch = C.transposeChordLine(line, semis, flats);
         const next = lines[i + 1];
@@ -659,6 +659,23 @@
     box.innerHTML = removed.length ? removed.map((s, i) => `<div class="row" style="padding:8px 0"><div class="main"><div class="t">${esc(s.title)}</div><div class="a">${esc(s.artist)}</div></div><button class="smallbtn" data-r="${i}">Restore</button></div>`).join('') : '<div class="hint" style="margin-top:8px">No removed songs from your Ultimate Guitar list.</div>';
     box.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { Store.restoreSong(removed[+b.dataset.r]); renderList(); $('#restoreRemoved').click(); toast('Restored'); });
   };
+
+  // ---------- theme (Vintage songbook / Stage mode) ----------
+  function applyTheme() {
+    const dark = ui.theme === 'dark';
+    document.documentElement.toggleAttribute('data-theme', false);
+    if (dark) document.documentElement.setAttribute('data-theme', 'dark');
+    const m = document.getElementById('themeColor'); if (m) m.content = dark ? '#1D1611' : '#FBF6EA';
+    $('#themeBtn').textContent = dark ? '☀' : '☾';
+    $('#themeBtn').title = dark ? 'Switch to light' : 'Stage mode (dark)';
+    const c = $('#stageChk'); if (c) c.checked = dark;
+  }
+  function setTheme(t) { ui.theme = t; Store.setUi({ theme: t }); applyTheme(); }
+  $('#themeBtn').onclick = () => setTheme(ui.theme === 'dark' ? 'light' : 'dark');
+  $('#stageChk').onchange = e => setTheme(e.target.checked ? 'dark' : 'light');
+  applyTheme();
+  // Re-measure the sheet once the songbook fonts arrive
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { charRatio = 0; if (currentId) fitSheet(); });
 
   // ---------- start ----------
   Store.init();

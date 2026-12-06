@@ -3,12 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#111111">
+  <meta name="theme-color" content="#FBF6EA" id="themeColor">
   <title>My Tabs</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=Playfair+Display:wght@700;800&family=Source+Sans+3:wght@400;600;700&display=swap">
   <link rel="stylesheet" href="css/styles.css">
+  <script>try { var t = JSON.parse(localStorage.getItem('gt.ui') || '{}').theme; if (t === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); } catch (e) {}</script>
 </head>
 <body>
 <div id="app">
@@ -23,7 +27,7 @@
         <button data-sort="crowd">Crowd favorites</button>
       </div>
     </div>
-    <div class="seg" id="memSeg" style="padding:0 14px 8px;background:var(--card);border-bottom:1px solid var(--line);margin:0">
+    <div class="seg" id="memSeg">
       <button data-mem="all">All</button>
       <button data-mem="yes">✓ Memorized</button>
       <button data-mem="no">Not memorized</button>
@@ -84,6 +88,7 @@
       </div>
       <div class="sechead">Display</div>
       <div class="card">
+        <div class="field"><label><input type="checkbox" id="stageChk" style="width:auto"> Stage mode: dark background for dim rooms and live playing (also the ☾ button on each song)</label></div>
         <div class="field"><label><input type="checkbox" id="dgChk" style="width:auto"> Keep the Chords panel (diagrams, easier shapes) open on every song</label></div>
       </div>
       <div class="sechead">Backup</div>
@@ -112,6 +117,7 @@
       <div>
         <a class="iconbtn" id="ugLink" target="_blank" rel="noopener">Ultimate Guitar</a>
         <button class="iconbtn" id="editBtn">Edit</button>
+        <button class="iconbtn" id="themeBtn" aria-label="Stage mode" title="Stage mode (dark)">☾</button>
         <button class="iconbtn" id="actBtn" style="font-size:20px;font-weight:700" aria-label="More actions">⋯</button>
       </div>
     </div>
