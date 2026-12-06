@@ -1,6 +1,6 @@
 // Offline support: the app files are cached so the app opens without signal.
 // Song data lives in the browser's storage, so songs you have opened still show offline.
-const CACHE = 'mytabs-v9';
+const CACHE = 'mytabs-v10';
 const FILES = ['./', 'index.html', 'css/styles.css', 'js/chords.js', 'js/seed.js', 'js/popularity.js', 'js/suggestions.js', 'js/store.js', 'js/app.js', 'js/sendbutton.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

@@ -93,8 +93,14 @@
     if (!songs.length) { ul.innerHTML = `<div class="empty">${q ? 'No songs match “' + esc($('#search').value) + '”.' : memF === 'yes' ? 'No memorized songs yet. Open a song and tap ⋯ → Mark as memorized, or swipe a song left.' : 'No songs here yet. Tap + to add one.'}</div>`; return; }
     let html = '', last = '';
     songs.forEach((s, i) => {
-      if (sort !== 'crowd') {
-        const letterSrc = sort === 'artist' ? sortName(s.artist) : sortName(s.title);
+      if (sort === 'artist') {
+        if (s.artist !== last) {
+          const n = songs.filter(x => x.artist === s.artist).length;
+          html += `<li class="artisthead"><span>${esc(s.artist)}</span><span class="n">${n} song${n === 1 ? '' : 's'}</span></li>`;
+          last = s.artist;
+        }
+      } else if (sort !== 'crowd') {
+        const letterSrc = sortName(s.title);
         let L = (letterSrc[0] || '#').toUpperCase();
         if (!/[A-Z]/.test(L)) L = '#';
         if (L !== last) { html += `<li class="letter">${L}</li>`; last = L; }
@@ -103,7 +109,7 @@
       const hasSheet = !!s.sheetU || !!Store.getSheet(s.id);
       html += `<li class="swipe" data-id="${esc(s.id)}"><div class="swipe-acts"><button class="sw-mem" data-mem="${esc(s.id)}">${s.memorized ? 'Not<br>memorized' : '✓<br>Memorized'}</button><button class="sw-learn" data-learn="${esc(s.id)}">Move to<br>Learn</button><button class="swipe-del" data-del="${esc(s.id)}">Remove</button></div><div class="row">
         ${sort === 'crowd' ? `<span class="rank">${i + 1}</span>` : ''}
-        <div class="main"><div class="t">${esc(s.title)}</div><div class="a">${esc(s.artist)}</div></div>
+        <div class="main"><div class="t">${esc(s.title)}</div>${sort === 'artist' ? '' : `<div class="a">${esc(s.artist)}</div>`}</div>
         <div class="meta">
           ${st.playKey ? `<span class="pill ${st.changed ? 'tr' : 'key'}">${esc(st.playKey)}${st.changed ? ' ↕' : ''}</span>` : ''}
           ${st.capo ? `<span class="pill">Capo ${st.capo}</span>` : ''}
@@ -656,7 +662,7 @@
   $('#restoreRemoved').onclick = () => {
     const removed = Store.songs ? Store.removedSeedSongs() : [];
     const box = $('#removedList');
-    box.innerHTML = removed.length ? removed.map((s, i) => `<div class="row" style="padding:8px 0"><div class="main"><div class="t">${esc(s.title)}</div><div class="a">${esc(s.artist)}</div></div><button class="smallbtn" data-r="${i}">Restore</button></div>`).join('') : '<div class="hint" style="margin-top:8px">No removed songs from your Ultimate Guitar list.</div>';
+    box.innerHTML = removed.length ? removed.map((s, i) => `<div class="row" style="padding:8px 0"><div class="main"><div class="t">${esc(s.title)}</div>${sort === 'artist' ? '' : `<div class="a">${esc(s.artist)}</div>`}</div><button class="smallbtn" data-r="${i}">Restore</button></div>`).join('') : '<div class="hint" style="margin-top:8px">No removed songs from your Ultimate Guitar list.</div>';
     box.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { Store.restoreSong(removed[+b.dataset.r]); renderList(); $('#restoreRemoved').click(); toast('Restored'); });
   };
 
